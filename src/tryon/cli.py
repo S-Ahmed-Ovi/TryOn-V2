@@ -77,6 +77,17 @@ def _doctor(_args) -> int:
         line(True, "face model loads")
     except Exception as exc:  # noqa: BLE001
         line(False, f"face model failed to load: {exc}", "Reinstall: pip install -e .")
+    if s.database_url:
+        try:
+            from tryon.saas.db import Database, DatabaseError
+            info = Database(s.database_url).check()
+            line(True, f"database {info['database']} ({info['server']}); row-level security {'on' if info['row_level_security'] else 'off'}")
+        except DatabaseError as exc:
+            line(False, "database: " + str(exc).splitlines()[0], "\n        ".join(str(exc).splitlines()[1:]).strip())
+        except Exception as exc:  # noqa: BLE001
+            line(False, f"database: {exc}", "Install the packages again: pip install -e .")
+    else:
+        print("  info  TRYON_DATABASE_URL is not set: the retailer dashboard, widget and SDK are off (set it in .env)")
     return 0 if ok else 1
 
 

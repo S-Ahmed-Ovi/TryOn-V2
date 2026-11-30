@@ -90,10 +90,8 @@ def recommend_for_shape(body: RecommendRequest, request: Request) -> dict:
     return _recommendations(request, profile, _audience(body.audience), body.frame_shapes, body.colors)
 
 
-@router.post("/analyze")
-def analyze(request: Request, photo: UploadFile = File(...), audience: str = Form("all")) -> dict:
-    """Find the face in a photo, work out its shape and recommend frames. The photo is never stored."""
-    audience = _audience(audience)
+def read_photo(request: Request, photo: UploadFile) -> tuple[object, object]:
+    """Decode an uploaded photo -> (detector, BGR image). Shared by /api/analyze and the widget API."""
     detector = request.app.state.detector
     if detector is None:
         raise HTTPException(503, "The face model could not be loaded on the server.")
@@ -106,6 +104,14 @@ def analyze(request: Request, photo: UploadFile = File(...), audience: str = For
         raise HTTPException(400, "That file is not a photo we can read. Use a JPG, PNG or WebP image.")
     if bgr.shape[0] * bgr.shape[1] > 40_000_000:
         raise HTTPException(413, "That photo has too many pixels. Use a smaller one.")
+    return detector, bgr
+
+
+@router.post("/analyze")
+def analyze(request: Request, photo: UploadFile = File(...), audience: str = Form("all")) -> dict:
+    """Find the face in a photo, work out its shape and recommend frames. The photo is never stored."""
+    audience = _audience(audience)
+    detector, bgr = read_photo(request, photo)
 
     a = detector.analyze(bgr)
     out = {"status": a.status, "issues": [{"level": i.level, "message": i.message} for i in a.issues]}
@@ -126,6 +132,11 @@ async def track(ws: WebSocket) -> None:
 
     The face is tracked on this server (CPU), one tracker per connection, and nothing is stored.
     """
+    await run_tracking(ws)
+
+
+async def run_tracking(ws: WebSocket) -> None:
+    """The live-tracking loop (also used by the widget's authenticated socket)."""
     state = ws.app.state
     await ws.accept()
     factory = getattr(state, "tracker_factory", None)

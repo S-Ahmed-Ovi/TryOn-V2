@@ -18,3 +18,7 @@ e2e-shots/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local file storage for tenants (uploaded 3D models, logos)
+storage/
+.ruff_cache/

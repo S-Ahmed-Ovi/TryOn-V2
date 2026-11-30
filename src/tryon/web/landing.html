@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{SITE_NAME}}: virtual try-on for eyewear retailers</title>
+<meta name="description" content="Add 3D virtual try-on to your online sunglasses store with one script. TryOn manages your 3D models, widget and analytics.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23123f34'/%3E%3Cpath d='M5 13h22M7 13c.5 6 3 9 6 9s4-2.500 4.500-6c.3-1.500 1-2 1.500-2s1.200.5 1.500 2c.5 3.500 1.500 6 4.500 6' fill='none' stroke='%23eab552' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/saas/landing.css">
+</head>
+<body>
+<header class="top">
+  <a class="mark" href="/">
+    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 13h26M5 13c.5 6 3.500 9.500 7 9.500s4.500-3 5-6.500c.3-1.800 1-2.500 1.500-2.500s1.200.7 1.500 2.500c.5 3.500 1.500 6.500 5 6.500s6.500-3.500 7-9.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" transform="translate(-1 -1)"/></svg>
+    TryOn
+  </a>
+  <nav aria-label="Main">
+    <a href="#how">How it works</a>
+    <a href="#tenants">For retailers</a>
+    <a href="/studio">Try the demo</a>
+    <a class="pill" href="/app#/login">Sign in</a>
+    <a class="pill solid" href="/app#/register">Start free</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-copy">
+      <h1>Let shoppers wear your sunglasses before they buy.</h1>
+      <p>TryOn adds a 3D virtual try-on to your online store. You keep your catalogue and your checkout. We host the 3D models, the try-on and the analytics.</p>
+      <div class="cta">
+        <a class="btn solid" href="/app#/register">Create a retailer account</a>
+        <a class="btn" href="#how">See how it connects</a>
+      </div>
+    </div>
+    <figure class="stage" aria-label="A 3D pair of sunglasses you can turn with your mouse or finger">
+      <div class="disc"></div>
+      <canvas id="hero-canvas" width="900" height="560"></canvas>
+      <figcaption>Aviator Gold, a real 3D model. Drag to turn it.</figcaption>
+    </figure>
+  </section>
+
+  <section class="how" id="how">
+    <h2>Live on your website in three steps</h2>
+    <ol class="steps">
+      <li>
+        <h3>Connect your store</h3>
+        <p>Enter your website address and the token for your product feed. Your store stays the source of truth for names, prices and photos.</p>
+      </li>
+      <li>
+        <h3>Synchronise your products</h3>
+        <p>One click reads your catalogue into your own tenant. Products are matched to 3D models by SKU, and anything without a model is marked unavailable.</p>
+      </li>
+      <li>
+        <h3>Add one script</h3>
+        <p>Paste the snippet into your site and mark your try-on buttons with a SKU. That is all the code your developers write.</p>
+        <pre class="code" aria-label="Integration snippet"><span class="c">&lt;script</span>
+  src="https://tryon.example/sdk/loader.js"
+  data-key="pk_live_…" async&gt;&lt;/script&gt;
+
+&lt;button data-tryon-sku="AVI-01"&gt;
+  Try on virtually
+&lt;/button&gt;</pre>
+      </li>
+    </ol>
+  </section>
+
+  <section class="tenants" id="tenants">
+    <div class="t-copy">
+      <h2>One platform, many separate retailers</h2>
+      <p>Every retailer is its own tenant with its own API keys, allowed domains, products, 3D models, widget branding and analytics. One retailer can never see or load another's catalogue or models.</p>
+      <ul class="facts">
+        <li>Public keys can only open try-on sessions, never reach your dashboard</li>
+        <li>Sessions are short-lived and bound to your website's origin</li>
+        <li>Customer photos are analysed in memory and never stored</li>
+      </ul>
+    </div>
+    <div class="t-demo" aria-hidden="true">
+      <div class="tcard"><span class="sw" style="background:#111"></span><b>Retailer A</b><i>its own API key</i><em>its own catalogue and 3D models</em></div>
+      <div class="tcard"><span class="sw" style="background:#c4572e"></span><b>Retailer B</b><i>its own API key</i><em>its own catalogue and 3D models</em></div>
+    </div>
+  </section>
+
+  <section class="cta-band">
+    <h2>Run the whole flow on your own machine</h2>
+    <p>Register a retailer, connect a website, synchronise, add the script, and try on frames.</p>
+    <a class="btn solid light" href="/app#/register">Create a retailer account</a>
+  </section>
+</main>
+<footer><span>TryOn · virtual try-on platform prototype</span><a href="/studio">Open the original TryOn studio</a></footer>
+<script type="module" src="/static/saas/landing.js"></script>
+</body>
+</html>

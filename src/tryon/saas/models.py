@@ -1,0 +1,175 @@
+"""TryOn database tables (SQLAlchemy). The SQL that creates them lives in migrations/versions/0001_initial.py;
+keep the two in step. Every tenant-owned table has tenant_id (and PostgreSQL row-level security, see the migration)."""
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+_now = func.now()
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True)
+    name: Mapped[str] = mapped_column(String(160), default="")
+    password_hash: Mapped[str] = mapped_column(String(255))
+    is_platform_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)
+
+
+class Tenant(Base):
+    __tablename__ = "tenants"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    public_id: Mapped[str] = mapped_column(String(32), unique=True)
+    name: Mapped[str] = mapped_column(String(160))
+    slug: Mapped[str] = mapped_column(String(80), unique=True)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)
+
+
+class TenantMember(Base):
+    __tablename__ = "tenant_members"
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(String(20), default="owner")
+
+
+class ApiKey(Base):
+    __tablename__ = "api_keys"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    label: Mapped[str] = mapped_column(String(80), default="Default")
+    public_key: Mapped[str] = mapped_column(String(80), unique=True)
+    secret_prefix: Mapped[str] = mapped_column(String(16), default="")
+    secret_hash: Mapped[str] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ConnectedStore(Base):
+    __tablename__ = "connected_stores"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), unique=True)
+    store_name: Mapped[str] = mapped_column(String(160))
+    store_url: Mapped[str] = mapped_column(String(500))
+    integration_type: Mapped[str] = mapped_column(String(40), default="custom_api")
+    catalog_path: Mapped[str] = mapped_column(String(300), default="/api/integration/products")
+    sync_token: Mapped[str] = mapped_column(String(255), default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_sync_summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    sdk_last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)
+
+
+class AllowedDomain(Base):
+    __tablename__ = "allowed_domains"
+    __table_args__ = (UniqueConstraint("tenant_id", "domain"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    domain: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)
+
+
+class Product(Base):
+    """A product as synchronised from the retailer. The retailer owns name/price/images; TryOn owns `published`,
+    `frame_shape` overrides and the 3D asset, which a synchronisation never touches."""
+    __tablename__ = "products"
+    __table_args__ = (UniqueConstraint("tenant_id", "external_product_id"), UniqueConstraint("tenant_id", "sku"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    external_product_id: Mapped[str] = mapped_column(String(120))
+    sku: Mapped[str] = mapped_column(String(80))
+    name: Mapped[str] = mapped_column(String(255))
+    description: Mapped[str] = mapped_column(Text, default="")
+    price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    image_url: Mapped[str] = mapped_column(String(1000), default="")
+    category: Mapped[str] = mapped_column(String(80), default="")
+    frame_shape: Mapped[str] = mapped_column(String(40), default="")
+    status: Mapped[str] = mapped_column(String(20), default="active")      # the retailer's view: active | inactive
+    published: Mapped[bool] = mapped_column(Boolean, default=True)           # TryOn's view: offered in the widget
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)
+
+
+class ProductVariant(Base):
+    __tablename__ = "product_variants"
+    __table_args__ = (UniqueConstraint("tenant_id", "product_id", "external_variant_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+    external_variant_id: Mapped[str] = mapped_column(String(120))
+    color: Mapped[str] = mapped_column(String(80), default="")
+    sku: Mapped[str] = mapped_column(String(80), default="")
+
+
+class Asset(Base):
+    __tablename__ = "assets"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"), nullable=True)
+    asset_type: Mapped[str] = mapped_column(String(20), default="glb")
+    name: Mapped[str] = mapped_column(String(255), default="")
+    sku_hint: Mapped[str] = mapped_column(String(80), default="")           # used to match an unassigned model to a product on sync
+    source: Mapped[str] = mapped_column(String(20), default="upload")      # upload | demo_library
+    storage_path: Mapped[str] = mapped_column(String(500))
+    file_url: Mapped[str] = mapped_column(String(500), default="")
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="ready")       # processing | ready | failed
+    status_message: Mapped[str] = mapped_column(String(500), default="")
+    meta: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)
+
+
+class WidgetSettings(Base):
+    __tablename__ = "widget_settings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), unique=True)
+    primary_color: Mapped[str] = mapped_column(String(9), default="#111111")
+    secondary_color: Mapped[str] = mapped_column(String(9), default="#f4f1ec")
+    logo_url: Mapped[str] = mapped_column(String(1000), default="")
+    button_text: Mapped[str] = mapped_column(String(60), default="Try on virtually")
+    language: Mapped[str] = mapped_column(String(10), default="en")
+    settings_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)   # appearance: theme, radius, ...
+
+
+class Event(Base):
+    __tablename__ = "events"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    session_id: Mapped[str] = mapped_column(String(64), default="")
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"), nullable=True)
+    sku: Mapped[str] = mapped_column(String(80), default="")
+    event_type: Mapped[str] = mapped_column(String(40))
+    origin: Mapped[str] = mapped_column(String(255), default="")
+    meta: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)

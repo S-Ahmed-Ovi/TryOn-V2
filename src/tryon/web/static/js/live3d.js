@@ -28,7 +28,8 @@ function describeCamera(err) {
 
 export class LiveTryOn {
   /** canvas: where the result is shown. onStatus(state, detail): "starting" | "tracking" | "no_face" | "unusable" | "error". */
-  constructor(canvas, { onStatus = () => {} } = {}) {
+  constructor(canvas, { onStatus = () => {}, wsUrl = null } = {}) {
+    this.wsUrl = wsUrl;                 // the widget passes its own authenticated socket address
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.onStatus = onStatus;
@@ -93,7 +94,7 @@ export class LiveTryOn {
 
   _connect() {
     return new Promise((resolve, reject) => {
-      const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/track`;
+      const url = this.wsUrl || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/track`;
       let ready = false;
       const ws = (this.ws = new WebSocket(url));
       ws.binaryType = "arraybuffer";

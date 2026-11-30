@@ -63,7 +63,9 @@ def world_points(doc: dict, binary: bytes) -> np.ndarray:
 
 def import_model(settings: Settings, file: str | Path, *, sku: str, name: str, frame_shape: str, audience: str = "unisex",
                  color_name: str = "Black", color_hex: str = "#1a1a1a", lens_name: str = "Grey", lens_hex: str = "#444444",
-                 unit: str = "m", auto_center: bool = True) -> dict:
+                 unit: str = "m", auto_center: bool = True, out_file: str | Path | None = None, update_manifest: bool = True) -> dict:
+    """With out_file / update_manifest=False the model is normalised into that file and the shared catalogue is left alone
+    (used for retailer uploads, which belong to one tenant)."""
     sku = sku.strip().upper()
     if not sku.replace("-", "").replace("_", "").isalnum():
         raise ImportError_("The SKU may only contain letters, digits, - and _.")
@@ -105,8 +107,8 @@ def import_model(settings: Settings, file: str | Path, *, sku: str, name: str, f
     scene["nodes"] = [len(doc["nodes"]) - 1]
     doc.setdefault("asset", {}).setdefault("extras", {})["tryon"] = {"sku": sku, "unit": "m", "imported": True}
 
-    settings.models_dir.mkdir(parents=True, exist_ok=True)
-    out = settings.models_dir / f"{sku}.glb"
+    out = Path(out_file) if out_file else settings.models_dir / f"{sku}.glb"
+    out.parent.mkdir(parents=True, exist_ok=True)
     size = pack_glb(out, doc, binary)
 
     moved = pts + shift
@@ -121,6 +123,8 @@ def import_model(settings: Settings, file: str | Path, *, sku: str, name: str, f
         "triangles": int(sum(len(read_accessor(doc, binary, p["indices"])) // 3 for m in doc["meshes"] for p in m["primitives"] if "indices" in p)),
         "bytes": size, "bounds_mm": {"min": [mm(x) for x in lo], "max": [mm(x) for x in hi]},
     }
+    if not update_manifest:
+        return rec
     manifest_path = settings.manifest_json
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {"version": 1, "unit": "m", "models": []}
     manifest["models"] = [m for m in manifest["models"] if m["sku"] != sku] + [rec]

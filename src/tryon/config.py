@@ -35,6 +35,11 @@ def _load_dotenv(home: Path) -> None:
         os.environ.setdefault(key.strip(), value.strip().strip("'\""))
 
 
+def _path(home: Path, value: str) -> Path:
+    p = Path(value).expanduser()
+    return p if p.is_absolute() else home / p
+
+
 @dataclass(frozen=True)
 class Settings:
     home: Path
@@ -46,6 +51,15 @@ class Settings:
     site_name: str
     max_upload_bytes: int
     max_live_sessions: int = 4          # people using the live 3D camera at the same time (each one is a CPU-heavy video stream)
+    # ── SaaS layer (multi-tenant platform) ──
+    database_url: str = ""              # postgresql+psycopg://user:pass@localhost:5432/tryon_db  (empty: SaaS features are off)
+    secret_key: str = "dev-only-change-me"          # signs dashboard and widget tokens
+    storage_dir: Path = Path("storage")             # tenant 3D assets live here (local disk; swap LocalStorage for R2 later)
+    public_url: str = "http://localhost:8000"       # how browsers reach this server (used in the integration snippet)
+    widget_session_minutes: int = 20
+    dashboard_session_hours: int = 12
+    max_glb_mb: int = 25
+    demo_library_automatch: bool = True             # sync links products to the bundled demo GLBs when the SKU matches
 
     @property
     def catalog_json(self) -> Path:
@@ -70,4 +84,12 @@ def load_settings() -> Settings:
         site_name=os.environ.get("TRYON_SITE_NAME", "TryOn"),
         max_upload_bytes=int(float(os.environ.get("TRYON_MAX_UPLOAD_MB", "12")) * 1024 * 1024),
         max_live_sessions=max(1, int(os.environ.get("TRYON_MAX_LIVE", "4"))),
+        database_url=os.environ.get("TRYON_DATABASE_URL", "").strip(),
+        secret_key=os.environ.get("TRYON_SECRET_KEY", "dev-only-change-me"),
+        storage_dir=_path(home, os.environ.get("TRYON_STORAGE_DIR", "storage")),
+        public_url=os.environ.get("TRYON_PUBLIC_URL", "http://localhost:8000").rstrip("/"),
+        widget_session_minutes=int(os.environ.get("TRYON_WIDGET_SESSION_MINUTES", "20")),
+        dashboard_session_hours=int(os.environ.get("TRYON_DASHBOARD_SESSION_HOURS", "12")),
+        max_glb_mb=int(os.environ.get("TRYON_MAX_GLB_MB", "25")),
+        demo_library_automatch=os.environ.get("TRYON_DEMO_LIBRARY_AUTOMATCH", "true").lower() not in ("0", "false", "no"),
     )

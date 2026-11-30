@@ -14,6 +14,86 @@ and the face is tracked on the server's CPU. It is meant for low-cost machines.
 
 ---
 
+## Retailer platform (multi-tenant SaaS)
+
+On top of the visitor site, TryOn is a **multi-tenant virtual-eyewear service for online retailers**. A retailer registers,
+connects its own website, syncs its products, manages 3D models, styles the widget and pastes **one script tag** into its
+store. TryOn is a separate application with **its own PostgreSQL database (`tryon_db`)**; it only talks to a store over
+HTTP (a product feed it pulls, and a script the store loads).
+
+| Address | What it is |
+|---|---|
+| `http://localhost:8000/` | Landing page |
+| `http://localhost:8000/app` | Retailer dashboard (register / sign in) |
+| `http://localhost:8000/studio` | The original face-shape recommendation site |
+| `http://localhost:8000/widget?s=...` | Hosted try-on widget (opened by the script inside an iframe) |
+| `http://localhost:8000/sdk/loader.js` | The JavaScript SDK a store embeds |
+| `http://localhost:8000/api/docs` | Interactive API documentation |
+
+### Windows install (no Docker)
+
+Requirements: **Python 3.10 – 3.13** and **PostgreSQL 14+** (<https://www.postgresql.org/download/windows/>, default port 5432).
+
+1. **Create the database** (once). In pgAdmin's Query Tool, or with `psql -U postgres -f db\create_database.sql`:
+   ```sql
+   CREATE DATABASE tryon_db;
+   ```
+2. **Install**: double-click `install.bat` — or manually:
+   ```bat
+   py -3.12 -m venv .venv
+   .venv\Scripts\python -m pip install --upgrade pip
+   .venv\Scripts\python -m pip install -e .
+   ```
+3. **Configure**: copy `.env.example` to `.env` and set at least `TRYON_DATABASE_URL` (your PostgreSQL password) and
+   `TRYON_SECRET_KEY` (any long random text).
+4. **Create the tables**: double-click `migrate.bat` — or manually:
+   ```bat
+   .venv\Scripts\python -m alembic upgrade head
+   ```
+5. **Check the connection**: `db_check.bat` — or `.venv\Scripts\python -m tryon doctor`. The `database ...` line must say `ok`.
+6. **Start**: double-click `run.bat` — or manually:
+   ```bat
+   .venv\Scripts\python -m tryon run
+   ```
+   (equivalent: `.venv\Scripts\python -m uvicorn tryon.main:app --app-dir src --port 8000`). Open <http://localhost:8000>.
+
+macOS / Linux: the same commands with `.venv/bin/python`.
+
+Optional: `create_admin.bat you@example.com "long-password"` (or `python scripts/create_admin.py --email ... --password ...`)
+makes a platform administrator who additionally sees the **Platform admin** page. `python scripts/seed_second_tenant.py`
+creates a second demo tenant (with its own key, domain and products) to demonstrate isolation.
+
+### Using it as a retailer
+
+1. Open `/app` and **register**. A tenant is created together with a public key (`pk_test_...`) and a secret key (`sk_test_...`, shown once).
+2. **Website integration** → enter the store's name, base URL, product-feed path and (if the feed needs one) the access token.
+   Add the store's origin (for example `http://localhost:3000`) to **Allowed domains**.
+3. Copy the **script tag** shown there into your website's pages, and add a button with `data-tryon-sku="<your SKU>"` to each product page.
+4. **Products → Sync products.** TryOn reads the feed and creates/updates the products of *this tenant only*. Repeating the sync never duplicates.
+5. **3D assets**: upload a `.glb`, or pick a model from the built-in demo library, and assign it to a product. Models whose
+   filename/SKU matches a product SKU are linked automatically during a sync.
+6. **Widget**: colours, button text, logo, theme. The live preview shows the real widget.
+7. Open a product page on your website and click the button.
+
+The product feed must return JSON: a list, or `{"products": [...]}`, where each product has `id`, `sku`, `name`, and optionally
+`description`, `price`, `currency`, `image_url` (or `images`), `category`, `is_active`, `variants[]`. It is called with
+`Authorization: Bearer <token>`. A store can also **push** products: `POST /api/v1/integrations/products/sync` with
+`Authorization: Bearer sk_test_...` and body `{"products": [...], "mode": "partial"|"full"}`.
+
+### Tests
+
+```bat
+.venv\Scripts\python -m pip install pytest httpx
+.venv\Scripts\python -m pytest tests\test_saas_logic.py            :: no database needed
+set TRYON_TEST_DATABASE_URL=postgresql+psycopg://postgres:PASSWORD@localhost:5432/tryon_test
+:: (create tryon_test, then run migrations on it:  set TRYON_DATABASE_URL=%TRYON_TEST_DATABASE_URL% && .venv\Scripts\python -m alembic upgrade head)
+.venv\Scripts\python -m pytest tests\test_saas_integration.py      :: tenant, sync, isolation, widget, 3D asset, loader
+```
+
+Architecture, data model, security model and known limitations: see **[docs/PLATFORM.md](docs/PLATFORM.md)**.
+
+---
+
 ## Quick start
 
 You need **Python 3.10 – 3.13** (3.12 is the safest choice). Nothing else is needed to run the site.
