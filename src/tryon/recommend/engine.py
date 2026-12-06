@@ -31,7 +31,7 @@ _IDEAL_ASPECT_K = 3.5          # ideal frame width/height = K / (face length / f
 KEYWORDS: dict[str, list[tuple[str, str]]] = {
     "sunglasses": [("wayfarer", "wayfarer"), ("cat eye", "cat-eye"), ("cat-eye", "cat-eye"), ("aviator", "aviator"), ("pilot", "aviator"),
                    ("round", "round"), ("oval", "oval"), ("square", "square"), ("rectang", "rectangle"), ("hexagon", "geometric"),
-                   ("geometric", "geometric"), ("octagon", "geometric")],
+                   ("geometric", "geometric"), ("octagon", "geometric"), ("hex", "geometric"), ("angular", "geometric")],
     "headwear": [("baseball", "baseball"), ("snapback", "baseball"), ("trucker", "baseball"), ("dad cap", "baseball"), ("cap", "baseball"),
                  ("fedora", "fedora"), ("trilby", "fedora"), ("panama", "fedora"), ("bucket", "bucket"), ("beanie", "beanie"),
                  ("wide brim", "wide-brim"), ("wide-brim", "wide-brim"), ("sun hat", "wide-brim"), ("floppy", "wide-brim"),

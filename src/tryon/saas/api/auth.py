@@ -10,7 +10,15 @@ from sqlalchemy import select
 
 from tryon.platform import categories
 from tryon.saas import security, services
-from tryon.saas.deps import DashCtx, audit, client_ip, dash_ctx, database, issue_dash_token, rate_limit
+from tryon.saas.deps import (
+    DashCtx,
+    audit,
+    client_ip,
+    dash_ctx,
+    database,
+    issue_dash_token,
+    rate_limit,
+)
 from tryon.saas.models import Tenant, TenantMember, User
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])

@@ -28,7 +28,12 @@ from tryon.saas.models import (
     WidgetSettings,
 )
 from tryon.saas.storage import LocalStorage
-from tryon.saas.sync_logic import SyncError, changed_fields, normalize_product
+from tryon.saas.sync_logic import (
+    SyncError,
+    changed_fields,
+    fetch_feed_model,
+    normalize_product,
+)
 
 
 def utcnow() -> datetime:
@@ -118,13 +123,14 @@ def fetch_catalog(store: ConnectedStore, timeout: float = 15.0) -> list[dict]:
 
 # ═══ product synchronisation ══════════════════════════════════════════════
 def sync_products(db: Database, tenant_id: int, incoming: list[dict], *, library: DemoLibrary, storage: LocalStorage,
-                  automatch: bool = True, full: bool = True) -> dict:
+                  automatch: bool = True, full: bool = True, settings=None, store_url: str | None = None) -> dict:
     """Create or update the tenant's products from the retailer's data. Never creates duplicates (external id and SKU are
     unique per tenant) and never touches 3D assets, widget settings or the `published` switch of existing products.
     New products are linked to a 3D model by SKU: first an unassigned model the tenant uploaded, then the demo library."""
     started = time.perf_counter()
     summary = {"received": len(incoming), "created": 0, "updated": 0, "unchanged": 0, "deactivated": 0,
-               "models_matched": 0, "errors": []}
+               "models_matched": 0, "models_imported": 0, "errors": []}
+    model_urls: dict[str, str] = {}
     now = utcnow()
     clean, seen = [], set()
     for raw in incoming:
@@ -145,6 +151,8 @@ def sync_products(db: Database, tenant_id: int, incoming: list[dict], *, library
         new_ids: set[int] = set()
         for row in clean:
             variants = row.pop("variants")
+            if (url := row.pop("model_url", "")):
+                model_urls[row["sku"]] = url
             product = existing.get(row["external_product_id"])
             clash = by_sku.get(row["sku"])
             if clash is not None and clash is not product:
@@ -181,9 +189,65 @@ def sync_products(db: Database, tenant_id: int, incoming: list[dict], *, library
         with_model = s.scalar(select(func.count()).select_from(Asset).where(
             Asset.tenant_id == tenant_id, Asset.product_id.is_not(None), Asset.status == "ready"))
         summary.update(total_products=total, products_with_models=with_model, without_model=total - with_model)
+    if model_urls:
+        if settings is None or not store_url:
+            summary["errors"].append("model_url is only imported when your website is connected in TryOn (Website integration).")
+        else:
+            imported = import_feed_models(db, tenant_id, model_urls, settings=settings, storage=storage, store_url=store_url,
+                                          errors=summary["errors"])
+            summary["models_imported"] = imported
+            if imported:
+                summary["products_with_models"] = min(summary["total_products"], summary["products_with_models"] + imported)
+                summary["without_model"] = summary["total_products"] - summary["products_with_models"]
     summary["duration_ms"] = round((time.perf_counter() - started) * 1000)
     summary["synced_at"] = now.isoformat()
     return summary
+
+
+MAX_FEED_MODELS = 200          # models downloaded in one synchronisation (the rest come with the next one)
+
+
+def import_feed_models(db: Database, tenant_id: int, model_urls: dict[str, str], *, settings, storage: LocalStorage, store_url: str,
+                       errors: list[str]) -> int:
+    """Give products the 3D model their feed points to (model_url). A product's model is only replaced when it came from the
+    feed itself and the address changed; models the merchant uploaded or picked in the dashboard are never overwritten."""
+    from tryon.saas import ingest
+    from tryon.saas.catalog import CatalogError
+    todo: list[tuple[str, str]] = []
+    with db.tenant(tenant_id) as s:
+        products = {p.sku: p for p in s.scalars(select(Product).where(Product.tenant_id == tenant_id, Product.sku.in_(list(model_urls))))}
+        assets = {}
+        for a in s.scalars(select(Asset).where(Asset.tenant_id == tenant_id, Asset.product_id.in_([p.id for p in products.values()] or [0]))):
+            assets.setdefault(a.product_id, []).append(a)
+        for sku, url in model_urls.items():
+            p = products.get(sku)
+            if p is None:
+                continue
+            current = [a for a in assets.get(p.id, []) if a.status == "ready"]
+            full = urljoin(store_url.rstrip("/") + "/", url)
+            if not current or all(a.source == "feed" and (a.meta or {}).get("source_url") != full for a in current):
+                todo.append((sku, url))
+    imported = 0
+    limit = max(settings.max_glb_mb, settings.max_asset_upload_mb) * 1024 * 1024
+    for sku, url in todo[:MAX_FEED_MODELS]:
+        try:
+            name, data, full = fetch_feed_model(url, store_url, limit)
+        except SyncError as exc:
+            errors.append(f"{sku}: 3D model not imported: {exc}")
+            continue
+        try:
+            with db.tenant(tenant_id) as s:
+                p = s.scalar(select(Product).where(Product.tenant_id == tenant_id, Product.sku == sku))
+                asset = ingest.ingest(s, tenant_id, settings=settings, storage=storage, files={name: data}, category=p.category_key,
+                                      unit=None, product=p, slot=None, name=f"{p.name} (from your website)", sku_hint=sku)
+                asset.source = "feed"
+                asset.meta = {**(asset.meta or {}), "source_url": full}
+            imported += 1
+        except CatalogError as exc:
+            errors.append(f"{sku}: 3D model not imported: {exc}")
+    if len(todo) > MAX_FEED_MODELS:
+        errors.append(f"{len(todo) - MAX_FEED_MODELS} more 3D models will be imported by the next synchronisation.")
+    return imported
 
 
 def _sync_variants(s: Session, tenant_id: int, product: Product, variants: list[dict]) -> None:

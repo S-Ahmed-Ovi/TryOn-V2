@@ -21,7 +21,14 @@ from tryon.platform import categories
 from tryon.platform import widget_config as wcfg
 from tryon.recommend.faces import face_json
 from tryon.saas import ai_service, catalog
-from tryon.saas.deps import WidgetCtx, capabilities, database, rate_limit, widget_ctx, widget_ctx_from_token
+from tryon.saas.deps import (
+    WidgetCtx,
+    capabilities,
+    database,
+    rate_limit,
+    widget_ctx,
+    widget_ctx_from_token,
+)
 from tryon.saas.models import Asset, Product, Tenant, WidgetSettings
 
 router = APIRouter(prefix="/api/v1/widget", tags=["widget"])

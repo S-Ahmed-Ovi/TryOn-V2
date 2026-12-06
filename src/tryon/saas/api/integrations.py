@@ -50,8 +50,11 @@ def push_sync(body: SyncBody, request: Request, ctx: KeyCtx = Depends(secret_key
     if len(body.products) > 5000:
         raise HTTPException(413, "At most 5000 products per request.")
     app = request.app
+    with database(request).tenant(ctx.tenant_id) as s:
+        connected = s.scalar(select(ConnectedStore.store_url).where(ConnectedStore.tenant_id == ctx.tenant_id))
     summary = services.sync_products(database(request), ctx.tenant_id, body.products, library=app.state.library, storage=app.state.storage,
-                                     automatch=app.state.settings.demo_library_automatch, full=body.mode == "full")
+                                     automatch=app.state.settings.demo_library_automatch, full=body.mode == "full",
+                                     settings=app.state.settings, store_url=connected)
     with database(request).tenant(ctx.tenant_id) as s:
         st = s.scalar(select(ConnectedStore).where(ConnectedStore.tenant_id == ctx.tenant_id))
         if st is not None:

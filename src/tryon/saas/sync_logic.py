@@ -1,7 +1,11 @@
 """Pure helpers for product synchronisation (no database), so they are easy to test."""
 from __future__ import annotations
 
+import urllib.error
+import urllib.request
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
 
 FRAME_SHAPES = ("oval", "round", "rectangle", "square", "wayfarer", "cat-eye", "aviator", "geometric")
 
@@ -49,7 +53,9 @@ def normalize_product(raw: dict) -> dict:
     if hint and not _cats.is_valid(hint):
         raise ValueError(f"product {sku}: tryon_category '{hint}' is not one of {', '.join(_cats.CATEGORIES)}")
     category_key = hint or _cats.guess_from_text(_text(raw.get("category"), 80)) or _cats.LEGACY_CATEGORY
+    model_url = _text(raw.get("model_url") or raw.get("model_3d_url") or raw.get("glb_url") or attrs.get("model_url"), 1000)
     return {
+        "model_url": model_url,
         "category_key": category_key,
         "external_product_id": external, "sku": sku, "name": name, "description": _text(raw.get("description"), 5000),
         "price": price, "currency": (_text(raw.get("currency"), 8) or "USD").upper(), "image_url": image,
@@ -67,3 +73,30 @@ def changed_fields(current, incoming: dict) -> list[str]:
     if incoming["frame_shape"] and current.frame_shape != incoming["frame_shape"]:
         out.append("frame_shape")
     return out
+
+
+def fetch_feed_model(url: str, store_url: str, limit: int, timeout: float = 20.0) -> tuple[str, bytes, str]:
+    """Download a .glb named in the store's product feed. Only from the store's own website (same scheme, host and port as
+    the connected store), so a feed cannot make TryOn fetch other addresses. Returns (file name, bytes, absolute url)."""
+    base = urlparse(store_url)
+    full = urljoin(store_url.rstrip("/") + "/", url)
+    u = urlparse(full)
+    port = lambda x: x.port or (443 if x.scheme == "https" else 80)          # noqa: E731
+    if u.scheme not in ("http", "https") or (u.hostname, port(u)) != (base.hostname, port(base)):
+        raise SyncError(f"the 3D model must be on your own website ({base.scheme}://{base.netloc}), not {u.scheme}://{u.netloc}")
+    name = Path(u.path).name or "model.glb"
+    if not name.lower().endswith(".glb"):
+        raise SyncError("only .glb files can be imported from the feed (upload .gltf or .zip models in the dashboard)")
+    req = urllib.request.Request(full, headers={"User-Agent": "TryOn-Sync/1.0", "Accept": "model/gltf-binary, */*"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as res:          # noqa: S310 - same host as the connected store
+            data = res.read(limit + 1)
+    except urllib.error.HTTPError as exc:
+        raise SyncError(f"HTTP {exc.code} at {full}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise SyncError(f"could not download {full} ({getattr(exc, 'reason', exc)})") from exc
+    if len(data) > limit:
+        raise SyncError(f"{full} is larger than {limit // (1024 * 1024)} MB")
+    if data[:4] != b"glTF":
+        raise SyncError(f"{full} is not a .glb file")
+    return name, data, full

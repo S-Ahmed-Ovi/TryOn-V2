@@ -100,7 +100,8 @@ def sync_now(request: Request, ctx: DashCtx = Depends(dash_ctx)) -> dict:
             st.status, st.last_error = "error", str(exc)
         raise HTTPException(502, str(exc)) from exc
     summary = services.sync_products(database(request), ctx.tenant_id, incoming, library=app.state.library, storage=app.state.storage,
-                                     automatch=app.state.settings.demo_library_automatch, full=True)
+                                     automatch=app.state.settings.demo_library_automatch, full=True,
+                                     settings=app.state.settings, store_url=store_copy.store_url)
     with _tenant_scope(request, ctx) as s:
         st = _store(s, ctx.tenant_id)
         st.status, st.last_error, st.last_synced_at, st.last_sync_summary = "connected", None, now(), summary

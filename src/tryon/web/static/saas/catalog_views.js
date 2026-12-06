@@ -33,7 +33,8 @@ export async function productsView(page) {
   const fReady = select([["", "Any try-on state"], ["yes", "Try-on ready"], ["no", "Not ready"]], "", { "aria-label": "Try-on readiness", onchange: (e) => { state.ready = e.target.value; load(); } });
   const syncBtn = storeInfo ? h("button", { class: "btn", type: "button", onclick: () => busy(syncBtn, async () => {
     result.replaceChildren();
-    try { const s = await api("/dashboard/sync", { method: "POST" }); result.replaceChildren(h("div", { class: "msg good" }, `Synchronised: ${s.created} new, ${s.updated} updated, ${s.models_matched} linked to 3D models.`)); await load(); }
+    try { const s = await api("/dashboard/sync", { method: "POST" }); result.replaceChildren(h("div", { class: "msg good" }, `Synchronised: ${s.created} new, ${s.updated} updated, ${s.models_matched} linked to 3D models${s.models_imported ? `, ${s.models_imported} 3D models imported from your website` : ""}.`),
+      ...(s.errors && s.errors.length ? [h("div", { class: "msg warn" }, s.errors.slice(0, 5).join(" · ") + (s.errors.length > 5 ? ` (+${s.errors.length - 5} more)` : ""))] : [])); await load(); }
     catch (ex) { result.replaceChildren(h("div", { class: "msg bad" }, ex.message)); }
   }) }, "Sync from store") : null;
   page.replaceChildren(

@@ -80,7 +80,8 @@ def _items(s: Session, tenant_id: int, skus: list[str]) -> list[engine.Item]:
     pop = dict(s.execute(select(TryOnSession.sku, func.count()).where(TryOnSession.tenant_id == tenant_id, TryOnSession.started_at >= since)
                          .group_by(TryOnSession.sku)).all())
     rows = s.scalars(select(Product).where(Product.tenant_id == tenant_id, Product.sku.in_(skus)))
-    return [engine.Item(p.sku, p.name, p.category_key, dict(p.attributes or {}), p.description or "", p.frame_shape or "",
+    # the merchant's own category text (e.g. "Geometric", "Bucket hats") helps recognise the style too
+    return [engine.Item(p.sku, p.name, p.category_key, dict(p.attributes or {}), f"{p.category or ''} {p.description or ''}", p.frame_shape or "",
                         int(pop.get(p.sku, 0))) for p in rows]
 
 

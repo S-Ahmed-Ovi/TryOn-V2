@@ -19,7 +19,14 @@ from sqlalchemy.orm import Session
 
 from tryon.platform import assets as asset_intake
 from tryon.platform import categories, tracking, useragent
-from tryon.saas.models import Asset, Event, Product, ProductImage, TrackingConfig, TryOnSession
+from tryon.saas.models import (
+    Asset,
+    Event,
+    Product,
+    ProductImage,
+    TrackingConfig,
+    TryOnSession,
+)
 from tryon.saas.services import iso, utcnow
 
 SKU_RE = re.compile(r"^[A-Za-z0-9._\-]{1,80}$")

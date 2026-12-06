@@ -16,9 +16,22 @@ from sqlalchemy import select
 from tryon.platform import categories
 from tryon.platform import widget_config as wcfg
 from tryon.saas import catalog, security, services
-from tryon.saas.deps import KeyCtx, capabilities, client_ip, database, public_key_ctx, rate_limit
+from tryon.saas.deps import (
+    KeyCtx,
+    capabilities,
+    client_ip,
+    database,
+    public_key_ctx,
+    rate_limit,
+)
 from tryon.saas.domains import origin_allowed
-from tryon.saas.models import AllowedDomain, ApiKey, ConnectedStore, Product, WidgetSettings
+from tryon.saas.models import (
+    AllowedDomain,
+    ApiKey,
+    ConnectedStore,
+    Product,
+    WidgetSettings,
+)
 
 router = APIRouter(prefix="/api/v1/public", tags=["sdk"])
 _seen: dict[int, float] = {}          # tenant -> last time we stamped the "script detected" flag (throttle)
