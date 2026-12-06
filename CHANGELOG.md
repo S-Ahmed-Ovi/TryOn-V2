@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.0.3
+
+* Widget: the photo and the live camera picture always fit the window. On short windows (a laptop at 125–150 % zoom)
+  the picture was cut off and the buttons were pushed out of view. Only `src/tryon/web/static/widget/widget.css` changed.
+
+## 3.0.2
+
+* **3D models from the product feed**: a feed product may carry `model_url` (a `.glb` on the store's own website). On
+  *Synchronise*, TryOn downloads and attaches it to products without a model, exactly as an upload would (checked,
+  normalised, placed). Other hosts are refused; dashboard uploads are never overwritten. The sync message lists any problems.
+
+## 3.0.1
+
+* AI recommendations recognise more frame styles: "hex" and "angular" frames count as geometric, and the store's own
+  category text (for example WearGlasses' "Geometric") is used along with the product name and description.
+
 ## 3.0.0 — production release
 
 ### Removed
