@@ -61,3 +61,46 @@ def test_changed_fields_detects_only_real_changes():
     inc2 = normalize_product({"id": 1, "sku": "A", "name": "Frame 2", "price": 12})
     assert set(changed_fields(cur, inc2)) == {"name", "price"}
     assert time.time() > 0
+
+
+def test_feed_models_are_only_downloaded_from_the_store_itself():
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    import pytest
+
+    from tryon.saas.sync_logic import SyncError, fetch_feed_model
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            body = b"glTF" + b"\0" * 60 if self.path.endswith("good.glb") else b"<html>not a model</html>"
+            self.send_response(200); self.end_headers(); self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    store = f"http://127.0.0.1:{srv.server_port}"
+    try:
+        name, data, full = fetch_feed_model("/models/good.glb", store, 1024)
+        assert name == "good.glb" and data[:4] == b"glTF" and full == f"{store}/models/good.glb"
+        assert fetch_feed_model(f"{store}/models/good.glb", store, 1024)[0] == "good.glb"          # absolute, same host
+        with pytest.raises(SyncError, match="your own website"):
+            fetch_feed_model("http://169.254.169.254/models/good.glb", store, 1024)               # never another host
+        with pytest.raises(SyncError, match="your own website"):
+            fetch_feed_model(f"http://localhost:{srv.server_port + 1}/good.glb", store, 1024)
+        with pytest.raises(SyncError, match="only .glb"):
+            fetch_feed_model("/models/x.gltf", store, 1024)
+        with pytest.raises(SyncError, match="not a .glb"):
+            fetch_feed_model("/models/fake.glb", store, 1024)
+        with pytest.raises(SyncError, match="larger than"):
+            fetch_feed_model("/models/good.glb", store, 10)
+    finally:
+        srv.shutdown()
+
+
+def test_normalize_product_keeps_the_model_url():
+    p = normalize_product({"id": 1, "sku": "TO-WAY-01", "name": "Wayfarer", "model_url": "/models/TO-WAY-01.glb"})
+    assert p["model_url"] == "/models/TO-WAY-01.glb"
+    assert normalize_product({"id": 2, "sku": "X", "name": "Y"})["model_url"] == ""

@@ -224,3 +224,36 @@ def test_invoices_for_a_past_month(client, feed_url):
 def test_gateway_return_with_a_forged_signature_is_refused(client):
     r = client.get("/api/v1/billing/return/bkash/1/forged", params={"paymentID": "x", "status": "success"}, follow_redirects=False)
     assert r.status_code == 303 and "failed=1" in r.headers["location"]
+
+
+def test_feed_model_urls_are_imported_on_sync(client):
+    from pathlib import Path
+    glb = (Path(__file__).resolve().parents[1] / "data" / "demo_models" / "HAT-DEMO-01.glb").read_bytes()
+
+    class Shop(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            if self.path.startswith("/models/"):
+                self.send_response(200); self.send_header("Content-Type", "model/gltf-binary"); self.end_headers(); self.wfile.write(glb); return
+            body = json.dumps({"products": [{"id": "m1", "sku": "FEED-HAT-1", "name": "Feed bucket hat", "tryon_category": "headwear",
+                                             "model_url": "/models/FEED-HAT-1.glb"},
+                                            {"id": "m2", "sku": "FEED-HAT-2", "name": "Elsewhere", "tryon_category": "headwear",
+                                             "model_url": "http://example.com/x.glb"}]}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), Shop)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        _email, h, _ = _register(client)
+        assert client.put("/api/v1/dashboard/store", headers=h, json={"store_name": "Feed shop", "store_url": f"http://127.0.0.1:{srv.server_port}",
+                                                                      "catalog_path": "/feed"}).status_code == 200
+        s = client.post("/api/v1/dashboard/sync", headers=h).json()
+        assert s["models_imported"] == 1 and any("FEED-HAT-2" in e and "own website" in e for e in s["errors"])
+        again = client.post("/api/v1/dashboard/sync", headers=h).json()
+        assert again["models_imported"] == 0                                           # same address: not downloaded again
+        prods = {p["sku"]: p for p in client.get("/api/v1/dashboard/products", headers=h).json()["items"]}
+        assert prods["FEED-HAT-1"]["tryon"]["available"] is True and prods["FEED-HAT-2"]["tryon"]["available"] is False
+    finally:
+        srv.shutdown()
