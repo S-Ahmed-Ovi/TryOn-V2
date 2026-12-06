@@ -1,0 +1,10 @@
+# Keep Windows batch files with Windows line endings (cmd.exe can misread LF-only .bat files)
+*.bat text eol=crlf
+*.cmd text eol=crlf
+# Shell scripts must keep Unix line endings
+*.sh  text eol=lf
+# Binary files
+*.glb binary
+*.task binary
+*.webp binary
+*.woff2 binary
