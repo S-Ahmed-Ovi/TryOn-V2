@@ -1,0 +1,70 @@
+{
+ "defaults": {
+  "primary_color": "#111111",
+  "secondary_color": "#f4f1ec",
+  "button_text": "Try on virtually",
+  "logo_url": "",
+  "language": "en",
+  "theme": "light",
+  "radius": "soft",
+  "modal": {
+   "size": "large",
+   "backdrop_close": true,
+   "backdrop_opacity": 0.58
+  },
+  "camera": {
+   "default_mode": "choose",
+   "allow_photo": true,
+   "allow_live": true,
+   "mirror": true
+  },
+  "mobile": {
+   "fullscreen": true,
+   "prefer_photo_on_slow_devices": true
+  },
+  "behavior": {
+   "show_product_list": true,
+   "show_prices": true,
+   "allow_snapshot": true,
+   "show_quality_notice": true,
+   "same_category_only": true
+  }
+ },
+ "choices": {
+  "theme": [
+   "light",
+   "dark"
+  ],
+  "radius": [
+   "sharp",
+   "soft",
+   "round"
+  ],
+  "language": [
+   "en"
+  ],
+  "modal.size": [
+   "medium",
+   "large",
+   "fullscreen"
+  ],
+  "camera.default_mode": [
+   "choose",
+   "photo",
+   "live"
+  ]
+ },
+ "booleans": [
+  "behavior.allow_snapshot",
+  "behavior.same_category_only",
+  "behavior.show_prices",
+  "behavior.show_product_list",
+  "behavior.show_quality_notice",
+  "camera.allow_live",
+  "camera.allow_photo",
+  "camera.mirror",
+  "mobile.fullscreen",
+  "mobile.prefer_photo_on_slow_devices",
+  "modal.backdrop_close"
+ ]
+}

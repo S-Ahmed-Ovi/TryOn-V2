@@ -1,0 +1,426 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://tryon.local/schemas/tracking-config.schema.json",
+ "title": "TryOn tracking configuration (tryon.tracking/1)",
+ "description": "How one product's 3D model(s) are placed on the tracked face or body. See TRACKING_CONFIG_SPEC.md.",
+ "type": "object",
+ "required": [
+  "category"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "schema": {
+   "const": "tryon.tracking/1"
+  },
+  "category": {
+   "enum": [
+    "sunglasses",
+    "headwear",
+    "earrings",
+    "clothing"
+   ]
+  },
+  "units": {
+   "enum": [
+    "m",
+    "cm",
+    "mm",
+    "in"
+   ],
+   "default": "m",
+   "description": "Units of the model file's coordinates."
+  },
+  "pivot": {
+   "type": "array",
+   "items": {
+    "type": "number",
+    "minimum": -10,
+    "maximum": 10
+   },
+   "minItems": 3,
+   "maxItems": 3,
+   "description": "Point of the model (metres, after unit conversion, model axes) placed on the anchor."
+  },
+  "rotation": {
+   "type": "array",
+   "items": {
+    "type": "number",
+    "minimum": -360,
+    "maximum": 360
+   },
+   "minItems": 3,
+   "maxItems": 3,
+   "description": "Degrees about X, then Y, then Z (R = Rz*Ry*Rx), turning the model into TryOn axes (+x image right, +y up, +z towards the camera)."
+  },
+  "scale": {
+   "type": "number",
+   "minimum": 0.05,
+   "maximum": 20,
+   "default": 1
+  },
+  "offset": {
+   "type": "array",
+   "items": {
+    "type": "number",
+    "minimum": -1,
+    "maximum": 1
+   },
+   "minItems": 3,
+   "maxItems": 3,
+   "description": "Metres in the anchor frame, added after rotation."
+  },
+  "occlusion": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "head": {
+     "type": "boolean",
+     "description": "Hide parts behind the head (face categories)."
+    }
+   }
+  },
+  "anchor": {
+   "type": "string"
+  },
+  "options": {
+   "type": "object"
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "category": {
+      "const": "sunglasses"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "anchor": {
+      "enum": [
+       "eyes"
+      ]
+     },
+     "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "tilt_deg": {
+        "type": "number",
+        "minimum": -30,
+        "maximum": 30,
+        "default": 4
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "category": {
+      "const": "headwear"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "anchor": {
+      "enum": [
+       "crown"
+      ]
+     },
+     "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "tilt_deg": {
+        "type": "number",
+        "minimum": -45,
+        "maximum": 45,
+        "default": 0
+       },
+       "head_occluder_scale": {
+        "type": "number",
+        "minimum": 0.7,
+        "maximum": 1.2,
+        "default": 0.97
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "category": {
+      "const": "earrings"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "anchor": {
+      "enum": [
+       "earlobes"
+      ]
+     },
+     "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "ears": {
+        "enum": [
+         "both",
+         "left",
+         "right"
+        ],
+        "default": "both"
+       },
+       "hang": {
+        "enum": [
+         "gravity",
+         "rigid"
+        ],
+        "default": "gravity"
+       },
+       "face_angle_deg": {
+        "type": "number",
+        "minimum": -90,
+        "maximum": 90,
+        "default": 65
+       },
+       "mirror_right": {
+        "type": "boolean",
+        "default": true
+       },
+       "lobe_offset_cm": {
+        "type": "array",
+        "items": {
+         "type": "number",
+         "minimum": -3,
+         "maximum": 3
+        },
+        "minItems": 3,
+        "maxItems": 3,
+        "description": "Moves the estimated earlobe point (canonical-head cm, image-right ear; mirrored for the other ear)."
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "category": {
+      "const": "clothing"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "anchor": {
+      "enum": [
+       "shoulders",
+       "hips"
+      ]
+     },
+     "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "region": {
+        "enum": [
+         "upper",
+         "lower",
+         "full"
+        ],
+        "default": "upper"
+       },
+       "reference": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "width_m": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1.5
+         },
+         "length_m": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 2.0
+         }
+        }
+       },
+       "fit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "width": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2
+         },
+         "length": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2
+         }
+        }
+       },
+       "occlusion": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "arms": {
+          "type": "boolean",
+          "default": true
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ ],
+ "examples": [
+  {
+   "schema": "tryon.tracking/1",
+   "category": "sunglasses",
+   "anchor": "eyes",
+   "units": "m",
+   "pivot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": 1.0,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "occlusion": {
+    "head": true
+   },
+   "options": {
+    "tilt_deg": 4.0
+   }
+  },
+  {
+   "schema": "tryon.tracking/1",
+   "category": "headwear",
+   "anchor": "crown",
+   "units": "m",
+   "pivot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": 1.0,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "occlusion": {
+    "head": true
+   },
+   "options": {
+    "tilt_deg": 0.0,
+    "head_occluder_scale": 0.97
+   }
+  },
+  {
+   "schema": "tryon.tracking/1",
+   "category": "earrings",
+   "anchor": "earlobes",
+   "units": "m",
+   "pivot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": 1.0,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "occlusion": {
+    "head": true
+   },
+   "options": {
+    "ears": "both",
+    "hang": "gravity",
+    "face_angle_deg": 65.0,
+    "mirror_right": true,
+    "lobe_offset_cm": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "schema": "tryon.tracking/1",
+   "category": "clothing",
+   "anchor": "shoulders",
+   "units": "m",
+   "pivot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": 1.0,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "occlusion": {
+    "head": false
+   },
+   "options": {
+    "region": "upper",
+    "reference": {
+     "width_m": 0.36,
+     "length_m": 0.48
+    },
+    "fit": {
+     "width": 1.0,
+     "length": 1.0
+    },
+    "occlusion": {
+     "arms": true
+    }
+   }
+  }
+ ]
+}

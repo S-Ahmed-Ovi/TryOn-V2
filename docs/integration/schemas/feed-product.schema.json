@@ -1,0 +1,78 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://tryon.local/schemas/feed-product.schema.json",
+ "title": "Product in a store feed / POST /api/v1/integrations/products/sync",
+ "type": "object",
+ "required": [
+  "sku",
+  "name"
+ ],
+ "properties": {
+  "id": {
+   "type": [
+    "string",
+    "integer"
+   ]
+  },
+  "sku": {
+   "type": "string",
+   "maxLength": 80
+  },
+  "name": {
+   "type": "string"
+  },
+  "description": {
+   "type": "string"
+  },
+  "price": {
+   "type": [
+    "number",
+    "string",
+    "null"
+   ]
+  },
+  "currency": {
+   "type": "string"
+  },
+  "image_url": {
+   "type": "string"
+  },
+  "images": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "category": {
+   "type": "string",
+   "description": "Your own category text; TryOn guesses its category from it for NEW products."
+  },
+  "tryon_category": {
+   "enum": [
+    "sunglasses",
+    "headwear",
+    "earrings",
+    "clothing"
+   ],
+   "description": "Explicit TryOn category for new products (wins over the guess)."
+  },
+  "is_active": {
+   "type": "boolean"
+  },
+  "variants": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {},
+     "color": {
+      "type": "string"
+     },
+     "sku": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}

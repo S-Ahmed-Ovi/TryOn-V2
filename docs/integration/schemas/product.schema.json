@@ -1,0 +1,93 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://tryon.local/schemas/product.schema.json",
+ "title": "TryOn product (integration API body / product feed item)",
+ "type": "object",
+ "required": [
+  "product_id",
+  "name",
+  "category"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "product_id": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9._\\-]{1,80}$",
+   "description": "Your product ID. The SDK opens the try-on with it (TryOn.open({productId}))."
+  },
+  "name": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 255
+  },
+  "category": {
+   "enum": [
+    "sunglasses",
+    "headwear",
+    "earrings",
+    "clothing"
+   ]
+  },
+  "description": {
+   "type": "string",
+   "maxLength": 5000
+  },
+  "price": {
+   "type": [
+    "number",
+    "null"
+   ],
+   "minimum": 0
+  },
+  "currency": {
+   "type": "string",
+   "maxLength": 8,
+   "default": "USD"
+  },
+  "image_url": {
+   "type": "string",
+   "format": "uri",
+   "maxLength": 1000
+  },
+  "product_url": {
+   "type": "string",
+   "format": "uri",
+   "maxLength": 1000
+  },
+  "images": {
+   "type": "array",
+   "maxItems": 12,
+   "items": {
+    "type": "string",
+    "format": "uri"
+   }
+  },
+  "published": {
+   "type": "boolean",
+   "default": true,
+   "description": "Offer the try-on for this product."
+  },
+  "attributes": {
+   "type": "object",
+   "maxProperties": 40,
+   "additionalProperties": {
+    "type": [
+     "string",
+     "number",
+     "boolean"
+    ]
+   }
+  }
+ },
+ "examples": [
+  {
+   "product_id": "CAP-001",
+   "name": "Classic Navy Cap",
+   "category": "headwear",
+   "price": 29.0,
+   "currency": "USD",
+   "image_url": "https://shop.example/img/cap-001.jpg",
+   "product_url": "https://shop.example/p/cap-001"
+  }
+ ]
+}

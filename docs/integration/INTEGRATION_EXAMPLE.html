@@ -1,0 +1,89 @@
+<!doctype html>
+<!--
+  TryOn integration example: a complete, dependency-free product page that uses SDK 2.x.
+  1. Set TRYON_HOST and PUBLIC_KEY below (Dashboard -> Website integration).
+  2. Serve this file from an origin that is an ALLOWED DOMAIN of that merchant, for example:
+        python -m http.server 5173        then open  http://localhost:5173/INTEGRATION_EXAMPLE.html
+  3. Use product IDs that exist in that merchant account (Dashboard -> Products).
+  Nothing below knows about cameras, tracking or 3D: the page passes product IDs, TryOn does the rest.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TryOn integration example</title>
+<style>
+  :root { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1b1b; background: #faf8f4; }
+  body { margin: 0; } header, main { max-width: 1040px; margin: 0 auto; padding: 22px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; } header h1 { margin: 0; font-size: 22px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; }
+  .card { background: #fff; border: 1px solid #e7e2da; border-radius: 14px; padding: 16px; display: grid; gap: 10px; }
+  .card .ph { height: 140px; border-radius: 10px; background: linear-gradient(135deg, #efe9df, #e3ddd2); display: grid; place-items: center; color: #8a8378; font-size: 13px; }
+  .card h3 { margin: 0; font-size: 16px; } .muted { color: #777; font-size: 13px; }
+  button { font: 600 14px system-ui, sans-serif; border-radius: 999px; padding: 10px 16px; border: 1px solid #1b1b1b; background: #1b1b1b; color: #fff; cursor: pointer; }
+  button[data-tryon-state="unavailable"] { background: #fff; color: #888; border-color: #ccc; }
+  button[data-tryon-state="error"] { background: #fff; color: #a33; border-color: #e2b4ad; }
+  #log { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; background: #111; color: #d7f5d2; border-radius: 12px; padding: 12px; height: 220px; overflow: auto; white-space: pre-wrap; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input { font: inherit; padding: 9px 12px; border-radius: 10px; border: 1px solid #d7d1c7; }
+</style>
+</head>
+<body>
+<header><h1>Example Store</h1><span class="muted" id="sdkinfo">loading TryOn…</span></header>
+<main>
+  <h2>1. Buttons (no JavaScript)</h2>
+  <p class="muted">Each button carries a product ID. The SDK marks it ready/unavailable and opens the try-on on click.</p>
+  <div class="grid">
+    <div class="card"><div class="ph">cap photo</div><h3>Classic Navy Cap</h3><span class="muted">$29</span>
+      <button data-tryon-product-id="CAP-001">Try it on</button></div>
+    <div class="card"><div class="ph">earrings photo</div><h3>Gold Hoops</h3><span class="muted">$49</span>
+      <button data-tryon-product-id="EAR-001" data-tryon-label="auto"></button></div>
+    <div class="card"><div class="ph">dress photo</div><h3>Wine A-line Dress</h3><span class="muted">$89</span>
+      <button data-tryon-product-id="DRS-001">See it on you</button></div>
+    <div class="card"><div class="ph">sunglasses photo</div><h3>Wayfarer Classic</h3><span class="muted">$120</span>
+      <button data-tryon-product-id="SUN-001">Try them on</button></div>
+  </div>
+
+  <h2>2. Your own code</h2>
+  <div class="row">
+    <input id="pid" value="CAP-001" aria-label="Product ID">
+    <button id="check" type="button">isAvailable</button>
+    <button id="open" type="button">open</button>
+    <button id="switch" type="button">switchProduct → HAT-001</button>
+  </div>
+
+  <h2>3. Events</h2>
+  <div id="log" role="log" aria-live="polite"></div>
+</main>
+
+<!-- ↓↓↓ the only TryOn-specific line a store needs (plus product IDs on its buttons) ↓↓↓ -->
+<script id="tryon-sdk" src="http://localhost:8000/sdk/v2/tryon.js" data-public-key="pk_test_REPLACE_ME" defer></script>
+
+<script>
+  // Optional: everything below only shows the JavaScript API and the events.
+  var log = function (msg) { var el = document.getElementById("log"); el.textContent += new Date().toLocaleTimeString() + "  " + msg + "\n"; el.scrollTop = el.scrollHeight; };
+  ["ready", "open", "loading", "loaded", "productChange", "tracking", "snapshot", "navigate", "cameraError", "error", "close"].forEach(function (name) {
+    window.addEventListener("tryon:" + name, function (e) { log(name + "  " + JSON.stringify(e.detail)); });
+  });
+  addEventListener("DOMContentLoaded", function () {
+    if (!window.TryOn) { log("SDK not loaded: check TRYON_HOST in the script tag."); return; }
+    TryOn.ready.then(function (info) {
+      document.getElementById("sdkinfo").textContent = "TryOn SDK " + info.version;
+    }, function (err) {
+      document.getElementById("sdkinfo").textContent = "TryOn unavailable: " + err.code;
+    });
+    TryOn.on("navigate", function (d) { log("→ would go to /products/" + d.productId); });
+    var pid = function () { return document.getElementById("pid").value.trim(); };
+    document.getElementById("check").onclick = function () {
+      TryOn.isAvailable(pid()).then(function (a) { log("isAvailable → " + JSON.stringify(a)); }, function (e) { log("isAvailable failed: " + e.code); });
+    };
+    document.getElementById("open").onclick = function () {
+      TryOn.open({ productId: pid() }).then(function (r) { log("open resolved → " + JSON.stringify(r)); }, function (e) { log("open failed: " + e.code + " " + e.message); });
+    };
+    document.getElementById("switch").onclick = function () {
+      TryOn.switchProduct("HAT-001").then(function (r) { log("switched → " + JSON.stringify(r)); }, function (e) { log("switch failed: " + e.code); });
+    };
+  });
+</script>
+</body>
+</html>

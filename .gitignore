@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+
+# Local settings
+.env
+
+# Test screenshots
+e2e-shots/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local file storage for tenants (uploaded 3D models, logos)
+storage/
+.ruff_cache/
+src/tryon/assets/models/pose_landmarker_*.task
+storage/

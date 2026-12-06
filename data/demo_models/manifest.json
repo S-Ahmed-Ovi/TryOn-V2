@@ -1,0 +1,503 @@
+{
+ "version": 1,
+ "unit": "m",
+ "generator": "tryon.models3d.demo_categories",
+ "models": [
+  {
+   "sku": "SUN-DEMO-01",
+   "name": "Demo aviator sunglasses (gold)",
+   "category": "sunglasses",
+   "file": "SUN-DEMO-01.glb",
+   "bytes": 227356,
+   "triangles": 11040,
+   "bounds_m": {
+    "min": [
+     -0.0682,
+     -0.0303,
+     -0.1454
+    ],
+    "max": [
+     0.0682,
+     0.0223,
+     0.0009
+    ]
+   },
+   "attributes": {
+    "frame_shape": "aviator",
+    "color": "Gold",
+    "material": "wire",
+    "frame_width_mm": 136.4
+   },
+   "tracking": {
+    "schema": "tryon.tracking/1",
+    "category": "sunglasses",
+    "anchor": "eyes",
+    "units": "m",
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.0,
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "occlusion": {
+     "head": true
+    },
+    "options": {
+     "tilt_deg": 4.0
+    }
+   }
+  },
+  {
+   "sku": "SUN-DEMO-02",
+   "name": "Demo round sunglasses (tortoise)",
+   "category": "sunglasses",
+   "file": "SUN-DEMO-02.glb",
+   "bytes": 359856,
+   "triangles": 13344,
+   "bounds_m": {
+    "min": [
+     -0.0647,
+     -0.0289,
+     -0.1451
+    ],
+    "max": [
+     0.0647,
+     0.0293,
+     0.0032
+    ]
+   },
+   "attributes": {
+    "frame_shape": "round",
+    "color": "Tortoise",
+    "material": "acetate",
+    "frame_width_mm": 129.4
+   },
+   "tracking": {
+    "schema": "tryon.tracking/1",
+    "category": "sunglasses",
+    "anchor": "eyes",
+    "units": "m",
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.0,
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "occlusion": {
+     "head": true
+    },
+    "options": {
+     "tilt_deg": 4.0
+    }
+   }
+  },
+  {
+   "sku": "CAP-DEMO-01",
+   "name": "Demo baseball cap (navy)",
+   "category": "headwear",
+   "file": "CAP-DEMO-01.glb",
+   "bytes": 1267324,
+   "triangles": 52864,
+   "bounds_m": {
+    "min": [
+     -0.0954,
+     -0.0186,
+     -0.102
+    ],
+    "max": [
+     0.0954,
+     0.1059,
+     0.176
+    ]
+   },
+   "tracking": {
+    "schema": "tryon.tracking/1",
+    "category": "headwear",
+    "anchor": "crown",
+    "units": "m",
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rotation": [
+     12.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.06,
+    "offset": [
+     0.0,
+     0.008,
+     0.0
+    ],
+    "occlusion": {
+     "head": true
+    },
+    "options": {
+     "tilt_deg": 0.0,
+     "head_occluder_scale": 0.97
+    }
+   }
+  },
+  {
+   "sku": "HAT-DEMO-01",
+   "name": "Demo bucket hat (sand)",
+   "category": "headwear",
+   "file": "HAT-DEMO-01.glb",
+   "bytes": 33776,
+   "triangles": 1440,
+   "bounds_m": {
+    "min": [
+     -0.15,
+     -0.038,
+     -0.163
+    ],
+    "max": [
+     0.15,
+     0.106,
+     0.163
+    ]
+   },
+   "tracking": {
+    "schema": "tryon.tracking/1",
+    "category": "headwear",
+    "anchor": "crown",
+    "units": "m",
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.0,
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "occlusion": {
+     "head": true
+    },
+    "options": {
+     "tilt_deg": 0.0,
+     "head_occluder_scale": 0.97
+    }
+   }
+  },
+  {
+   "sku": "EAR-DEMO-01",
+   "name": "Demo gold hoops",
+   "category": "earrings",
+   "file": "EAR-DEMO-01.glb",
+   "bytes": 33436,
+   "triangles": 1792,
+   "bounds_m": {
+    "min": [
+     -0.0159,
+     -0.0304,
+     -0.0014
+    ],
+    "max": [
+     0.0159,
+     0.0014,
+     0.0014
+    ]
+   },
+   "tracking": {
+    "schema": "tryon.tracking/1",
+    "category": "earrings",
+    "anchor": "earlobes",
+    "units": "m",
+    "pivot": [
+     0.0,
+     0.0014,
+     -0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.0,
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "occlusion": {
+     "head": true
+    },
+    "options": {
+     "ears": "both",
+     "hang": "gravity",
+     "face_angle_deg": 65.0,
+     "mirror_right": true,
+     "lobe_offset_cm": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  {
+   "sku": "EAR-DEMO-02",
+   "name": "Demo pearl drops (gold)",
+   "category": "earrings",
+   "file": "EAR-DEMO-02.glb",
+   "bytes": 65228,
+   "triangles": 3384,
+   "bounds_m": {
+    "min": [
+     -0.0052,
+     -0.0344,
+     -0.0037
+    ],
+    "max": [
+     0.0052,
+     0.001,
+     0.0037
+    ]
+   },
+   "tracking": {
+    "schema": "tryon.tracking/1",
+    "category": "earrings",
+    "anchor": "earlobes",
+    "units": "m",
+    "pivot": [
+     -0.0,
+     0.001,
+     0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.0,
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "occlusion": {
+     "head": true
+    },
+    "options": {
+     "ears": "both",
+     "hang": "gravity",
+     "face_angle_deg": 65.0,
+     "mirror_right": true,
+     "lobe_offset_cm": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  {
+   "sku": "DRS-DEMO-01",
+   "name": "Demo A-line dress (wine)",
+   "category": "clothing",
+   "file": "DRS-DEMO-01.glb",
+   "bytes": 676132,
+   "triangles": 25696,
+   "bounds_m": {
+    "min": [
+     -0.3108,
+     -0.962,
+     -0.185
+    ],
+    "max": [
+     0.3033,
+     0.004,
+     0.1856
+    ]
+   },
+   "tracking": {
+    "schema": "tryon.tracking/1",
+    "category": "clothing",
+    "anchor": "shoulders",
+    "units": "m",
+    "pivot": [
+     0.0,
+     -0.05,
+     0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.0,
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "occlusion": {
+     "head": false
+    },
+    "options": {
+     "region": "full",
+     "reference": {
+      "width_m": 0.36,
+      "length_m": 0.48
+     },
+     "fit": {
+      "width": 1.0,
+      "length": 1.0
+     },
+     "occlusion": {
+      "arms": true
+     }
+    }
+   }
+  },
+  {
+   "sku": "TOP-DEMO-01",
+   "name": "Demo tank top (ecru)",
+   "category": "clothing",
+   "file": "TOP-DEMO-01.glb",
+   "bytes": 16328,
+   "triangles": 688,
+   "bounds_m": {
+    "min": [
+     -0.175,
+     -0.54,
+     -0.11
+    ],
+    "max": [
+     0.175,
+     0.0,
+     0.11
+    ]
+   },
+   "tracking": {
+    "schema": "tryon.tracking/1",
+    "category": "clothing",
+    "anchor": "shoulders",
+    "units": "m",
+    "pivot": [
+     0.0,
+     -0.05,
+     0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.0,
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "occlusion": {
+     "head": false
+    },
+    "options": {
+     "region": "upper",
+     "reference": {
+      "width_m": 0.36,
+      "length_m": 0.48
+     },
+     "fit": {
+      "width": 1.0,
+      "length": 1.0
+     },
+     "occlusion": {
+      "arms": true
+     }
+    }
+   }
+  },
+  {
+   "sku": "TOP-DEMO-02",
+   "name": "Demo fitted knit (camel)",
+   "category": "clothing",
+   "file": "TOP-DEMO-02.glb",
+   "bytes": 1349344,
+   "triangles": 51200,
+   "bounds_m": {
+    "min": [
+     -0.2206,
+     -0.4182,
+     -0.1209
+    ],
+    "max": [
+     0.2206,
+     0.0,
+     0.1493
+    ]
+   },
+   "tracking": {
+    "schema": "tryon.tracking/1",
+    "category": "clothing",
+    "anchor": "shoulders",
+    "units": "m",
+    "pivot": [
+     0.0,
+     -0.0727,
+     0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.0,
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "occlusion": {
+     "head": false
+    },
+    "options": {
+     "region": "upper",
+     "reference": {
+      "width_m": 0.36,
+      "length_m": 0.48
+     },
+     "fit": {
+      "width": 1.0,
+      "length": 1.0
+     },
+     "occlusion": {
+      "arms": true
+     }
+    }
+   }
+  }
+ ],
+ "note": "Platform demo models, one set per category. All are procedurally generated by this project."
+}
