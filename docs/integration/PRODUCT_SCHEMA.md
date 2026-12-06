@@ -21,7 +21,8 @@ JSON Schemas: `schemas/product.schema.json` (one product, integration API), `sch
 | `product_url` | http(s) URL | no | Your product page. *View product* in the try-on sends `navigate` to your page, which decides what to do. |
 | `published` | boolean (default `true`) | no | `false` turns the try-on off for this product (`reason: unpublished`). |
 | `status` | `active` · `inactive` | no | Inactive products can't be tried on. |
-| `attributes` | object, ≤ 40 short text/number/boolean values | no | Free metadata (colour, size range, …). It's stored and returned, and doesn't affect rendering. |
+| `attributes` | object, ≤ 40 short text/number/boolean values | no | Free metadata (colour, size range, …). It's stored and returned, and doesn't affect rendering. `style` / `frame_shape` help AI recommendations. |
+| `model_url` (feed / bulk sync only; also `model_3d_url`, `glb_url`) | `.glb` URL or path | no | Since 3.0.2: on each synchronisation TryOn downloads the model **from your own website** (same host as the connected store; other hosts are refused) for products that have no model yet. A model you uploaded or picked in the dashboard is never replaced; a model that came from the feed is replaced when its address changes. |
 
 **Read-only fields in answers:** `id` (TryOn's internal number, used by dashboard URLs), `source` (`manual` = created
 in the dashboard, `api` = created with the secret key, `sync` = from a product feed), `models` (per slot), `tryon`
