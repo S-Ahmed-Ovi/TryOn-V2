@@ -97,7 +97,23 @@ class Settings:
     operator_name: str = ""
     contact_email: str = ""
     contact_address: str = ""
-    data_retention_days: int = 395                  # analytics events older than this are deleted (tryon maintenance)
+    data_retention_days: int = 395                  # 3.0 setting; since 3.1 only used when TRYON_RAW_EVENT_DAYS is not set
+    # ── 3.1: scale ──
+    raw_event_days: int = 90                        # raw events / sessions kept this long (dashboards read the daily rollups)
+    rollup_days: int = 730                          # daily rollups kept this long
+    report_timezone: str = "UTC"                    # where a reporting "day" starts and ends (e.g. Asia/Dhaka)
+    event_queue_max: int = 10000                    # events waiting for the background writer; when full the oldest are dropped
+    live_store_share_pct: int = 50                  # no store may hold more than this share of the live-camera slots (min. 1)
+    live_wait_seconds: int = 20                     # a shopper waits this long for a free live-camera slot before "busy"
+    browser_tracking: str = "off"                   # off | on: track the live camera in the shopper's browser (per store override)
+    db_pool_size: int = 15
+    db_max_overflow: int = 10
+    db_statement_timeout_ms: int = 5000             # a web request's SQL statement is cancelled after this (maintenance: none)
+    threads: int = 40                               # worker threads for blocking work (database, photos, live frames)
+    gzip: bool = True                               # compress JSON/text in the app (turn off when nginx compresses)
+    x_accel: bool = False                           # nginx serves the 3D model files (X-Accel-Redirect to /_tryon_storage/)
+    store_rps: int = 60                             # per-store request budget (SDK + widget), requests per second, burst 5x
+    tracking_url: str = ""                          # the tracking process, for the admin console (e.g. http://127.0.0.1:8001)
 
     @property
     def production(self) -> bool:
@@ -119,6 +135,11 @@ class Settings:
             out.append("TRYON_AI_PROVIDER is set but TRYON_AI_API_KEY is empty.")
         if self.payment_provider not in PAYMENT_PROVIDERS:
             out.append(f"TRYON_PAYMENT_PROVIDER must be one of: {', '.join(PAYMENT_PROVIDERS)}.")
+        try:
+            from tryon.saas.timezones import zone
+            zone(self.report_timezone)
+        except Exception:  # noqa: BLE001 - unknown zone name or no tz database
+            out.append(f"TRYON_REPORT_TIMEZONE '{self.report_timezone}' is not a known time zone (e.g. UTC, Asia/Dhaka).")
         if not (self.operator_name and self.contact_email):
             out.append("TRYON_OPERATOR_NAME and TRYON_CONTACT_EMAIL are required (they appear in the privacy policy and terms).")
         return out
@@ -200,4 +221,19 @@ def load_settings() -> Settings:
         contact_email=os.environ.get("TRYON_CONTACT_EMAIL", "").strip(),
         contact_address=os.environ.get("TRYON_CONTACT_ADDRESS", "").strip(),
         data_retention_days=int(os.environ.get("TRYON_DATA_RETENTION_DAYS", "395")),
+        raw_event_days=max(7, int(os.environ.get("TRYON_RAW_EVENT_DAYS") or os.environ.get("TRYON_DATA_RETENTION_DAYS") or "90")),
+        rollup_days=max(31, int(os.environ.get("TRYON_ROLLUP_DAYS", "730"))),
+        report_timezone=os.environ.get("TRYON_REPORT_TIMEZONE", "UTC").strip() or "UTC",
+        event_queue_max=max(100, int(os.environ.get("TRYON_EVENT_QUEUE", "10000"))),
+        live_store_share_pct=min(100, max(1, int(os.environ.get("TRYON_LIVE_STORE_SHARE", "50")))),
+        live_wait_seconds=min(120, max(0, int(os.environ.get("TRYON_LIVE_WAIT_SECONDS", "20")))),
+        browser_tracking="on" if _bool("TRYON_BROWSER_TRACKING", "false") else "off",
+        db_pool_size=max(1, int(os.environ.get("TRYON_DB_POOL", "15"))),
+        db_max_overflow=max(0, int(os.environ.get("TRYON_DB_OVERFLOW", "10"))),
+        db_statement_timeout_ms=max(0, int(os.environ.get("TRYON_DB_STATEMENT_TIMEOUT_MS", "5000"))),
+        threads=max(4, int(os.environ.get("TRYON_THREADS", "40"))),
+        gzip=_bool("TRYON_GZIP", "true"),
+        x_accel=_bool("TRYON_X_ACCEL", "false"),
+        store_rps=max(1, int(os.environ.get("TRYON_STORE_RPS", "60"))),
+        tracking_url=os.environ.get("TRYON_TRACKING_URL", "").strip().rstrip("/"),
     )

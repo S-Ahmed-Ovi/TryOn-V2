@@ -1,7 +1,9 @@
 // Dashboard views for the multi-category catalogue: products (create / edit / delete / filter), 3D models (upload, check,
 // preview, assign), the placement editor with a live preview, widget settings, SDK 2 integration and analytics.
 // Every number shown comes from the API; nothing here is mocked.
-import { api, h, toast, money, ago, bytes, copyBox, chip, busy, modelCanvas, withToken, loadGlb, session } from "./core.js";
+import { api, h, toast, money, ago, bytes, copyBox, chip, busy, withToken, session } from "./core.js";
+import { modelCanvas, loadGlb } from "./preview.js";
+import { confirmDialog } from "./widgets.js";
 import { render } from "../js/soft3d/engine.js";
 import { createAdapter } from "../engine/engine.js";
 import { compose } from "../engine/compose.js";
@@ -93,7 +95,7 @@ export async function productView(page) {
     try {
       if (p) {
         if (json.category_key === undefined) json.category_key = f.category.value;
-        if (p.category !== f.category.value && !confirm("Changing the category removes this product's placement configuration. Continue?")) return;
+        if (p.category !== f.category.value && !(await confirmDialog("Please confirm", "Changing the category removes this product's placement configuration. Continue?", { ok: "Continue" }))) return;
         await busy(form.querySelector("button[type=submit]"), () => api(`/dashboard/products/${p.id}`, { method: "PATCH", json }));
         toast("Saved"); productView(page);
       } else {
@@ -118,7 +120,7 @@ export async function productView(page) {
     sections.push(h("section", { class: "panel row wrap" }, h("div", { class: "grow" }, h("h2", {}, "Test it"), h("p", { class: "hint" }, "Open the real widget for this product, exactly as your shoppers will see it.")),
       h("button", { class: "btn primary", type: "button", disabled: !p.tryon.available, onclick: () => openTest(p) }, "Test in widget"),
       h("button", { class: "btn danger", type: "button", onclick: async () => {
-        if (!confirm(`Delete ${p.name} and its 3D models? This cannot be undone.`)) return;
+        if (!(await confirmDialog("Please confirm", `Delete ${p.name} and its 3D models? This cannot be undone.`, { ok: "Continue" }))) return;
         try { const r = await api(`/dashboard/products/${p.id}`, { method: "DELETE" }); if (r.warning) toast(r.warning, 7000); go("products"); } catch (ex) { toast(ex.message); }
       } }, "Delete product")));
   }
@@ -163,7 +165,7 @@ async function modelSection(p, reload) {
     h("div", { class: "meta" }, h("div", { class: "n" }, m.name || `Model ${m.asset_id}`),
       h("div", { class: "row wrap" }, chip(m.slot), chip(m.source === "demo_library" ? "Demo model" : (m.format || "glb").toUpperCase()), h("span", { class: "mute", style: { fontSize: "12.5px" } }, bytes(m.size_bytes))),
       reportBox((p.assets || []).find((a) => a.id === m.asset_id)?.validation),
-      h("button", { class: "link-btn", type: "button", onclick: async () => { if (!confirm("Remove this model?")) return; try { await api(`/dashboard/assets/${m.asset_id}`, { method: "DELETE" }); reload(); } catch (ex) { toast(ex.message); } } }, "Remove model")))))
+      h("button", { class: "link-btn", type: "button", onclick: async () => { if (!(await confirmDialog("Please confirm", "Remove this model?", { ok: "Continue" }))) return; try { await api(`/dashboard/assets/${m.asset_id}`, { method: "DELETE" }); reload(); } catch (ex) { toast(ex.message); } } }, "Remove model")))))
     : h("p", { class: "mute" }, "No model yet.");
   return h("section", { class: "panel stack" }, h("div", { class: "panel-head" }, h("div", {}, h("h2", {}, "3D model"),
     h("p", { class: "hint" }, `${cat.label}: models are checked on upload (format, extensions, geometry, textures, size). Their origin and units don't have to match anything - placement is configured below.`))),
@@ -248,7 +250,7 @@ async function placementSection(p) {
     catch (ex) { msg.replaceChildren(h("div", { class: "msg bad" }, ex.message)); }
   }) }, "Save placement");
   const resetBtn = h("button", { class: "btn", type: "button", onclick: async () => {
-    if (!confirm("Go back to the automatic placement for this model?")) return;
+    if (!(await confirmDialog("Please confirm", "Go back to the automatic placement for this model?", { ok: "Continue" }))) return;
     try { await api(`/dashboard/products/${p.id}/tracking`, { method: "DELETE" }); location.reload(); } catch (ex) { toast(ex.message); }
   } }, "Use automatic placement");
   const json = h("details", {}, h("summary", {}, "Configuration as JSON (tryon.tracking/1)"), h("pre", { class: "code" }, ""));
@@ -311,7 +313,7 @@ export async function assetsView(page) {
           if (!e.target.value) return;
           try { await api(`/dashboard/assets/${a.id}/assign`, { method: "POST", json: { product_id: +e.target.value, slot: a.slot } }); toast("Model assigned"); reload(); } catch (ex) { toast(ex.message); }
         } }),
-        h("button", { class: "link-btn", type: "button", onclick: async () => { if (!confirm("Delete this model?")) return; try { await api(`/dashboard/assets/${a.id}`, { method: "DELETE" }); reload(); } catch (ex) { toast(ex.message); } } }, "Delete model")))))
+        h("button", { class: "link-btn", type: "button", onclick: async () => { if (!(await confirmDialog("Please confirm", "Delete this model?", { ok: "Continue" }))) return; try { await api(`/dashboard/assets/${a.id}`, { method: "DELETE" }); reload(); } catch (ex) { toast(ex.message); } } }, "Delete model")))))
       : h("div", { class: "empty" }, h("h3", {}, "No models yet"), h("p", {}, "Upload one below, or open a product and add its model there.")),
     h("section", { class: "panel" }, h("div", { class: "panel-head" }, h("div", {}, h("h2", {}, "Upload a model"), h("p", { class: "hint" }, "Checked on upload; assign it to a product afterwards."))), up));
 }

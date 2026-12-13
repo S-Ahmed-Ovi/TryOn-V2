@@ -18,7 +18,8 @@
 <link rel="icon" type="image/svg+xml" href="/static/saas/landing/favicon.svg">
 <link rel="preload" href="/static/fonts/poppins-latin-400.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/static/fonts/poppins-latin-700.woff" as="font" type="font/woff" crossorigin>
-<link rel="preload" href="/static/saas/landing/photo-after.webp" as="image" fetchpriority="high">
+<link rel="preload" href="/static/saas/landing/photo-before.webp" as="image" fetchpriority="high" imagesrcset="/static/saas/landing/photo-before-480.webp 480w, /static/saas/landing/photo-before-840.webp 840w, /static/saas/landing/photo-before.webp 1332w" imagesizes="(max-width: 900px) calc(100vw - 32px), 420px">
+<link rel="preload" href="/static/saas/landing/photo-after.webp" as="image" imagesrcset="/static/saas/landing/photo-after-480.webp 480w, /static/saas/landing/photo-after-840.webp 840w, /static/saas/landing/photo-after.webp 1332w" imagesizes="(max-width: 900px) calc(100vw - 32px), 420px">
 <link rel="stylesheet" href="/static/saas/landing.css">
 <script>document.documentElement.classList.add("js")</script>
 <script type="application/ld+json">
@@ -89,11 +90,11 @@
 
     <figure class="compare" id="compare" style="--pos: 0.78">
       <div class="compare-stage">
-        <img class="compare-img" src="/static/saas/landing/photo-before.webp" width="1332" height="1665"
+        <img class="compare-img" src="/static/saas/landing/photo-before.webp" srcset="/static/saas/landing/photo-before-480.webp 480w, /static/saas/landing/photo-before-840.webp 840w, /static/saas/landing/photo-before.webp 1332w" sizes="(max-width: 900px) calc(100vw - 32px), 420px" fetchpriority="high" width="1332" height="1665"
              alt="Portrait of a woman with long dark hair in a grey t shirt, before try on">
         <div class="compare-after" aria-hidden="true">
           <div class="compare-after-inner">
-            <img class="compare-img" src="/static/saas/landing/photo-after.webp" width="1332" height="1665" alt="">
+            <img class="compare-img" src="/static/saas/landing/photo-after.webp" srcset="/static/saas/landing/photo-after-480.webp 480w, /static/saas/landing/photo-after-840.webp 840w, /static/saas/landing/photo-after.webp 1332w" sizes="(max-width: 900px) calc(100vw - 32px), 420px" width="1332" height="1665" alt="">
           </div>
         </div>
         <svg class="callout-lines" viewBox="0 0 1200 1500" preserveAspectRatio="none" aria-hidden="true">
@@ -147,7 +148,7 @@
     </div>
     <div class="cat-grid">
       <article class="cat reveal">
-        <img src="/static/saas/landing/photo-sunglasses.webp" width="1039" height="1298" loading="lazy" decoding="async"
+        <img src="/static/saas/landing/photo-sunglasses.webp" srcset="/static/saas/landing/photo-sunglasses-480.webp 480w, /static/saas/landing/photo-sunglasses-840.webp 840w, /static/saas/landing/photo-sunglasses.webp 1040w" sizes="(max-width: 560px) calc(100vw - 32px), (max-width: 1080px) 46vw, 300px" width="1039" height="1298" loading="lazy" decoding="async"
              alt="A woman wearing round tortoiseshell sunglasses, placed by TryOn">
         <div class="cat-body">
           <div class="cat-title"><h3 class="title-1">Sunglasses</h3><span class="tag tag-tracked caption-3">Tracked</span></div>
@@ -155,7 +156,7 @@
         </div>
       </article>
       <article class="cat reveal">
-        <img src="/static/saas/landing/photo-headwear.webp" width="1332" height="1665" loading="lazy" decoding="async"
+        <img src="/static/saas/landing/photo-headwear.webp" srcset="/static/saas/landing/photo-headwear-480.webp 480w, /static/saas/landing/photo-headwear-840.webp 840w, /static/saas/landing/photo-headwear.webp 1332w" sizes="(max-width: 560px) calc(100vw - 32px), (max-width: 1080px) 46vw, 300px" width="1332" height="1665" loading="lazy" decoding="async"
              alt="A woman wearing a sand bucket hat with a black band, placed by TryOn">
         <div class="cat-body">
           <div class="cat-title"><h3 class="title-1">Caps and hats</h3><span class="tag tag-tracked caption-3">Tracked</span></div>
@@ -215,19 +216,43 @@
 
   <section class="demo reveal" id="demo" aria-labelledby="demo-h">
     <div class="demo-copy">
-      <h2 id="demo-h" class="heading-3">Swap products on the same face</h2>
-      <p class="body-3 muted">This is the photo mode shoppers get. The face was tracked once; every product you pick is placed live in your browser by its category's code.</p>
+      <h2 id="demo-h" class="heading-3">Try the demo products three ways</h2>
+      <p class="body-3 muted">Turn them in real 3D, see them placed on a tracked face, or put them on your own face with your camera. Everything runs in your browser.</p>
+      <div class="modes" role="tablist" aria-label="Demo mode">
+        <button class="button-sm" role="tab" type="button" data-mode="viewer" aria-selected="true">3D viewer</button>
+        <button class="button-sm" role="tab" type="button" data-mode="face" aria-selected="false" tabindex="-1">On a face</button>
+        <button class="button-sm" role="tab" type="button" data-mode="camera" aria-selected="false" tabindex="-1">Your camera</button>
+      </div>
       <div class="tabs" role="tablist" aria-label="Category">
         <button class="button-sm" role="tab" type="button" data-cat="sunglasses" aria-selected="true">Sunglasses</button>
         <button class="button-sm" role="tab" type="button" data-cat="headwear" aria-selected="false" tabindex="-1">Caps and hats</button>
         <button class="button-sm" role="tab" type="button" data-cat="earrings" aria-selected="false" tabindex="-1">Earrings</button>
+        <button class="button-sm" role="tab" type="button" data-cat="clothing" aria-selected="false" tabindex="-1">Clothing</button>
       </div>
       <div class="swatches" id="swatches" aria-label="Product"></div>
+      <div class="demo-sliders" id="demo-sliders" hidden>
+        <label class="caption-2"><span>Size</span><input type="range" id="demo-size" min="80" max="125" value="100" aria-label="Size"></label>
+        <label class="caption-2"><span>Height</span><input type="range" id="demo-lift" min="-50" max="50" value="0" aria-label="Height"></label>
+      </div>
+      <p class="caption-2 anchor-note" id="anchor-note" aria-live="polite"></p>
       <p class="caption-2 muted" id="mirror-note" aria-live="polite"></p>
     </div>
-    <div class="mirror" id="mirror">
+    <div class="mirror" id="mirror" data-mode="viewer">
       <div class="mirror-skeleton" aria-hidden="true"></div>
       <canvas id="mirror-canvas" width="720" height="900" role="img" aria-label="A portrait wearing the selected product, placed by TryOn"></canvas>
+      <div class="viewer" id="viewer">
+        <div class="viewer-progress" id="viewer-progress" role="progressbar" aria-label="Loading the 3D model" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <button class="viewer-tap button-sm" id="viewer-tap" type="button" hidden>Tap to turn it</button>
+        <button class="viewer-reset button-xsm" id="viewer-reset" type="button">Reset view</button>
+      </div>
+      <div class="camera" id="camera">
+        <canvas id="camera-canvas" width="720" height="900" role="img" aria-label="Your camera with the selected product"></canvas>
+        <div class="camera-start" id="camera-start">
+          <p class="body-6">Put the product on your own face. The camera runs <strong>only in your browser</strong>: no picture or video is sent anywhere.</p>
+          <button class="btn btn-md" id="camera-go" type="button">Start my camera</button>
+        </div>
+        <button class="viewer-reset button-xsm" id="camera-stop" type="button" hidden>Stop camera</button>
+      </div>
     </div>
   </section>
 

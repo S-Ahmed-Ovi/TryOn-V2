@@ -28,13 +28,33 @@ _REQ_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 JSON_LIMIT = 10 * 1024 * 1024          # JSON bodies (a product feed can be large); uploads have their own limit
 
 
+# How long browsers may keep our files. Code (.js, .css, .html, .json) is revalidated on every load with its ETag (a 304
+# costs a few hundred bytes), so a `git pull` reaches every shopper and merchant at once. Fonts and versioned folders
+# (/static/vendor/<library>-<version>/) never change and are cached for a year. Pictures and demo models change rarely
+# and keep their names, so they are cached for a week and then revalidated.
+CACHE_CODE = "no-cache"
+CACHE_FOREVER = "public, max-age=31536000, immutable"
+CACHE_WEEK = "public, max-age=604800, stale-while-revalidate=86400"
+_FOREVER_EXT = (".woff", ".woff2")
+_WEEK_EXT = (".webp", ".jpg", ".jpeg", ".png", ".gif", ".svg", ".ico", ".glb", ".avif")
+
+
+def cache_policy(path: str) -> str:
+    p = path.lower()
+    if p.startswith("vendor/") or "/vendor/" in p or p.endswith(_FOREVER_EXT):
+        return CACHE_FOREVER
+    if p.endswith(_WEEK_EXT):
+        return CACHE_WEEK
+    return CACHE_CODE
+
+
 class CachedStatic(StaticFiles):
-    """Static files that browsers may keep for a day."""
+    """Static files with the cache policy above (StaticFiles already answers If-None-Match / If-Modified-Since with 304)."""
 
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
-        if response.status_code == 200:
-            response.headers["Cache-Control"] = "public, max-age=86400"
+        if response.status_code in (200, 304):
+            response.headers["Cache-Control"] = cache_policy(path)
         return response
 
 
@@ -42,6 +62,11 @@ def _csp(path: str, settings: Settings) -> str | None:
     """Content-Security-Policy for our own HTML pages. The widget page sets frame-ancestors itself (tryon.saas.api.pages)."""
     ws = settings.public_url.replace("https://", "wss://").replace("http://", "ws://")
     script = "'self'" + (f" {_LANDING_SCRIPT}" if path == "/" else "")
+    if path in ("/widget", "/"):
+        # Browser-side live tracking (MediaPipe compiled to WebAssembly, served from /static/vendor/): the widget, and the
+        # landing page's "Your camera" demo. 'wasm-unsafe-eval' allows compiling WebAssembly only; it does NOT allow eval()
+        # or inline scripts. No other page gets it.
+        script += " 'wasm-unsafe-eval'"
     parts = [
         "default-src 'self'", f"script-src {script}", "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob: https:" + ("" if settings.production else " http:"),      # merchants' product pictures
@@ -67,10 +92,16 @@ def create_app(settings: Settings | None = None, *, detector=None, rules: Rules 
         app.state.detector = detector
         app.state.tracker_factory = tracker_factory
         app.state.live_sessions = 0
+        from tryon.api.live_slots import LiveSlots
+        app.state.live_slots = LiveSlots(settings.max_live_sessions, settings.live_store_share_pct)
+        app.state.started_at = time.time()
+        import anyio.to_thread
+        anyio.to_thread.current_default_thread_limiter().total_tokens = settings.threads
         app.state.db = db
         if db is None and settings.database_url:
             from tryon.saas.db import Database, DatabaseError
-            candidate = Database(settings.database_url)
+            candidate = Database(settings.database_url, pool_size=settings.db_pool_size, max_overflow=settings.db_max_overflow,
+                                 statement_timeout_ms=settings.db_statement_timeout_ms, application_name="tryon-api")
             try:
                 info = candidate.check()
             except DatabaseError as exc:
@@ -80,7 +111,12 @@ def create_app(settings: Settings | None = None, *, detector=None, rules: Rules 
                      "on" if info["row_level_security"] else "off (application-level isolation only)")
         elif db is None:
             log.warning("TRYON_DATABASE_URL is not set, so the SaaS platform (dashboard, widget, SDK) is off. Copy .env.example to .env.")
+        app.state.event_writer = None
         if app.state.db is not None:
+            from tryon.saas import caches
+            from tryon.saas.events_writer import EventWriter
+            caches.install_invalidation_hooks()
+            app.state.event_writer = EventWriter(app.state.db, maxsize=settings.event_queue_max, tz=settings.report_timezone).start()
             from tryon.saas.library import DemoLibrary
             from tryon.saas.storage import LocalStorage
             app.state.storage = LocalStorage(settings.storage_dir)
@@ -116,6 +152,8 @@ def create_app(settings: Settings | None = None, *, detector=None, rules: Rules 
         log.info("%s %s is ready (%s mode). AI provider: %s. Payments: %s.", settings.site_name, __version__, settings.env,
                  providers.LABELS.get(settings.ai_provider, settings.ai_provider), settings.payment_provider)
         yield
+        if app.state.event_writer is not None:
+            app.state.event_writer.stop()                 # writes what is still queued
         if app.state.detector is not None and detector is None:
             app.state.detector.close()
         if app.state.pose_detector is not None and pose_detector is None:
@@ -129,9 +167,15 @@ def create_app(settings: Settings | None = None, *, detector=None, rules: Rules 
     app.include_router(router)
     app.add_api_route("/healthz", lambda: {"status": "ok"}, include_in_schema=False)
     app.add_api_route("/readyz", readiness, include_in_schema=False)
-    from tryon.saas.api import admin, auth, billing, dashboard, integrations, pages, public, widget
-    for module in (auth, dashboard, billing, integrations, public, widget, admin, pages):
+    from tryon.saas.api import admin, auth, billing, console, dashboard, integrations, pages, public, widget
+    for module in (auth, dashboard, billing, integrations, public, widget, admin, console, pages):
         app.include_router(module.router)
+
+    from tryon.api import metrics
+    latency = app.state.latency = metrics.RollingLatency()
+    if settings.gzip:
+        from starlette.middleware.gzip import GZipMiddleware
+        app.add_middleware(GZipMiddleware, minimum_size=1024)      # JSON and text; behind nginx set TRYON_GZIP=false
 
     upload_limit = (max(settings.max_asset_upload_mb, settings.max_glb_mb) + 2) * 1024 * 1024
     upload_limit = max(upload_limit, settings.max_upload_bytes + 1024 * 1024)
@@ -188,7 +232,10 @@ def create_app(settings: Settings | None = None, *, detector=None, rules: Rules 
                 h.setdefault("X-Frame-Options", "DENY")
         if path.startswith("/api/") and "cache-control" not in h:
             h["Cache-Control"] = "no-store"
-        if not path.startswith(("/static/", "/demo-models/", "/healthz")):
+        group = metrics.group_of(path)
+        if group is not None:
+            latency.record(group, (time.perf_counter() - started) * 1000, response.status_code)
+        if not path.startswith(("/static/", "/demo-models/", "/models/", "/healthz")):
             access.info("%s %s %s %.0fms", request.method, path, response.status_code, (time.perf_counter() - started) * 1000,
                         extra={"request_id": rid, "status": response.status_code})
         return response
@@ -207,6 +254,19 @@ def create_app(settings: Settings | None = None, *, detector=None, rules: Rules 
         log.exception("Unhandled error", exc_info=exc)
         return JSONResponse({"detail": "Something went wrong on our side. Please try again.", "request_id": request_id_var.get()},
                             status_code=500)
+
+    @app.get("/models/{name}", include_in_schema=False)
+    def tracking_model(name: str):
+        """The MediaPipe model files for tracking in the shopper's browser (same files the server uses)."""
+        from fastapi.responses import FileResponse
+
+        from tryon.config import ASSETS_DIR
+        if name not in ("face_landmarker.task", "pose_landmarker_lite.task", "pose_landmarker_full.task", "pose_landmarker_heavy.task"):
+            raise StarletteHTTPException(404, "Not found.")
+        path = ASSETS_DIR / "models" / name
+        if not path.is_file():
+            raise StarletteHTTPException(404, "This tracking model is not installed on the server.")
+        return FileResponse(path, media_type="application/octet-stream", headers={"Cache-Control": CACHE_FOREVER})
 
     app.mount("/static", CachedStatic(directory=WEB_DIR / "static"), name="static")
     demo_dir = Path(settings.demo_dir)                         # the platform's demo models (landing page, login page, library)

@@ -11,21 +11,22 @@ from fastapi import (
     UploadFile,
     WebSocket,
 )
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from starlette.concurrency import run_in_threadpool
 
 from tryon.api.routes import read_photo, run_tracking
 from tryon.platform import categories
 from tryon.platform import widget_config as wcfg
 from tryon.recommend.faces import face_json
 from tryon.saas import ai_service, catalog
+from tryon.saas.events_writer import Item, enqueue, enqueue_event
 from tryon.saas.deps import (
     WidgetCtx,
     capabilities,
     database,
     rate_limit,
+    store_budget,
     widget_ctx,
     widget_ctx_from_token,
 )
@@ -43,6 +44,7 @@ def settings_of(w: WidgetSettings | None) -> dict:
 
 def _guard(request: Request, ctx: WidgetCtx) -> None:
     rate_limit(request, "widget", ctx.session_id)
+    store_budget(request, ctx.tenant_id)
 
 
 @router.get("/bootstrap")
@@ -54,7 +56,8 @@ def bootstrap(request: Request, ctx: WidgetCtx = Depends(widget_ctx)) -> dict:
     with database(request).tenant(ctx.tenant_id) as s:
         tenant = s.get(Tenant, ctx.tenant_id)
         w = s.scalar(select(WidgetSettings).where(WidgetSettings.tenant_id == ctx.tenant_id))
-        products = catalog.widget_products(s, ctx.tenant_id, ctx.token, caps)
+        products = catalog.widget_products(s, ctx.tenant_id, ctx.token, caps, secret=request.app.state.settings.secret_key,
+                                           storage=request.app.state.storage)
     selected = next((p for p in products if p["sku"] == ctx.sku), None)
     if selected is None:
         raise HTTPException(404, "This product is no longer available for try-on.")
@@ -67,20 +70,62 @@ def bootstrap(request: Request, ctx: WidgetCtx = Depends(widget_ctx)) -> dict:
             "category": cat.public(), "products": products, "origin": ctx.origin, "session_id": ctx.session_id,
             "face_model": caps.face, "live_camera": caps.tracker_ok(selected["category"]),
             "capabilities": {"face": caps.face, "pose": caps.pose},
-            "ai": {"enabled": ai_on and len(products) > 1}}
+            "ai": {"enabled": ai_on and len(products) > 1},
+            "tracking": _tracking_info(request, ctx)}
+
+
+def _tracking_info(request: Request, ctx: WidgetCtx) -> dict:
+    """How the live camera is tracked (3.1): in the shopper's browser when this store allows it and the model files are
+    installed (the widget falls back to the server when the device cannot), otherwise on the server."""
+    from tryon.config import ASSETS_DIR
+    from tryon.saas.deps import browser_tracking_on
+    from tryon.vision.body import find_model
+
+    def url(path):
+        if path is None or not path.is_file():
+            return None
+        st = path.stat()
+        return f"/models/{path.name}?v={st.st_size:x}{int(st.st_mtime):x}"
+    on = browser_tracking_on(request.app, ctx.tenant_id)
+    return {"browser": on, "server": True, "wait": True,
+            "face_model_url": url(ASSETS_DIR / "models" / "face_landmarker.task") if on else None,
+            "pose_model_url": url(find_model()) if on else None,
+            "vision_module": "/static/vendor/mediapipe-tasks-vision-1.3.0/vision_bundle.mjs" if on else None,
+            "wasm_base": "/static/vendor/mediapipe-tasks-vision-1.3.0/wasm" if on else None}
 
 
 @router.get("/assets/{asset_id}/file")
-def asset_file(asset_id: int, request: Request, ctx: WidgetCtx = Depends(widget_ctx)):
-    """A 3D model. Only models of the session's own tenant, on a published product, can be read."""
-    with database(request).tenant(ctx.tenant_id) as s:
-        row = s.execute(select(Asset, Product).join(Product, Product.id == Asset.product_id).where(
-            Asset.id == asset_id, Asset.tenant_id == ctx.tenant_id, Product.tenant_id == ctx.tenant_id, Product.published.is_(True),
-            Asset.status == "ready")).first()
-        path = request.app.state.storage.read_path(row[0].storage_path) if row else None
+def asset_file(asset_id: int, request: Request, s: str = "", t: int = 0, v: str = "", p: int = 0, k: str = ""):
+    """A 3D model. Only models of the store the address was made for, on a published product, can be read.
+
+    Two kinds of address: ?s=<widget session token> (3.0) or ?t=&v=&p=&k= (3.1: signed for this store and model, valid
+    for about two weeks, cacheable). With TRYON_X_ACCEL=true nginx sends the file (X-Accel-Redirect), not Python."""
+    from tryon.saas import caches, security
+    settings = request.app.state.settings
+    if k:
+        if not security.asset_signature_ok(settings.secret_key, t, asset_id, v, p, k):
+            raise HTTPException(403, "This model address has expired. Close the try-on and open it again.")
+        tenant_id, cache = t, "private, max-age=604800, immutable"
+    else:
+        tenant_id, cache = widget_ctx(request).tenant_id, "private, max-age=600"
+
+    def load():
+        with database(request).tenant(tenant_id) as sess:
+            row = sess.execute(select(Asset.storage_path).join(Product, Product.id == Asset.product_id).where(
+                Asset.id == asset_id, Asset.tenant_id == tenant_id, Product.tenant_id == tenant_id, Product.published.is_(True),
+                Asset.status == "ready")).first()
+            return row[0] if row else None
+    rel = caches.ASSETS.get((tenant_id, asset_id), load)
+    path = request.app.state.storage.read_path(rel) if rel else None
     if path is None:
         raise HTTPException(404, "Model not found.")
-    return FileResponse(path, media_type="model/gltf-binary", headers={"Cache-Control": "private, max-age=600"})
+    headers = {"Cache-Control": cache}
+    if settings.x_accel:
+        from urllib.parse import quote
+        rel_url = quote(path.relative_to(request.app.state.storage.root).as_posix())
+        return Response(status_code=200, media_type="model/gltf-binary",
+                        headers={**headers, "X-Accel-Redirect": f"/_tryon_storage/{rel_url}"})
+    return FileResponse(path, media_type="model/gltf-binary", headers=headers)
 
 
 def _category_of(request: Request, ctx: WidgetCtx, sku: str | None) -> tuple[str, str]:
@@ -96,7 +141,6 @@ def analyze(request: Request, photo: UploadFile = File(...), sku: str | None = N
     """Track the shopper's photo (never stored) for the product's category.
     Face categories: head pose (sunglasses also get face shape + a ranking of this retailer's frames). Clothing: body landmarks."""
     _guard(request, ctx)
-    db = database(request)
     sku, category = _category_of(request, ctx, sku)
     cat = categories.get(category)
     if cat.tracker == "pose":
@@ -105,9 +149,8 @@ def analyze(request: Request, photo: UploadFile = File(...), sku: str | None = N
             raise HTTPException(503, "Body tracking is not installed on this TryOn server.")
         _detector, bgr = read_photo(request, photo, need_face_model=False)
         body = det.detect(bgr)
-        with db.tenant(ctx.tenant_id) as s:
-            catalog.record(s, ctx.tenant_id, ctx.session_id, "photo_analyzed" if body and body["usable"] else "analysis_failed", sku,
-                           {"category": category})
+        enqueue_event(request.app, ctx.tenant_id, ctx.session_id, "photo_analyzed" if body and body["usable"] else "analysis_failed", sku,
+                      {"category": category})
         if body is None:
             return {"status": "reject", "category": category, "issues": [{"level": "reject", "message": "We couldn't find a person in that photo."}]}
         if not body["usable"]:
@@ -118,8 +161,7 @@ def analyze(request: Request, photo: UploadFile = File(...), sku: str | None = N
     a = detector.analyze(bgr)
     out = {"status": a.status, "category": category, "issues": [{"level": i.level, "message": i.message} for i in a.issues]}
     if a.status == "reject":
-        with db.tenant(ctx.tenant_id) as s:
-            catalog.record(s, ctx.tenant_id, ctx.session_id, "analysis_failed", sku, {"category": category})
+        enqueue_event(request.app, ctx.tenant_id, ctx.session_id, "analysis_failed", sku, {"category": category})
         return out
     out["placement"] = a.placement.as_dict()
     out["pose3d"] = getattr(a, "pose3d", None)
@@ -128,8 +170,7 @@ def analyze(request: Request, photo: UploadFile = File(...), sku: str | None = N
     if a.shape:
         out["face"] = face_json(a, request.app.state.rules)          # shape + the points the sunglasses stage uses
         meta["face_shape"] = a.shape
-    with db.tenant(ctx.tenant_id) as s:
-        catalog.record(s, ctx.tenant_id, ctx.session_id, "photo_analyzed", sku, meta)
+    enqueue_event(request.app, ctx.tenant_id, ctx.session_id, "photo_analyzed", sku, meta)
     return out
 
 
@@ -168,20 +209,23 @@ def recommendations(body: RecommendBody, request: Request, ctx: WidgetCtx = Depe
     rate_limit(request, "recommend", ctx.session_id)
     settings = request.app.state.settings
     sku = body.sku or ctx.sku
-    with database(request).system() as s:
+    db = database(request)
+    with db.system() as s:                              # 1) rank (database)
         tenant = s.get(Tenant, ctx.tenant_id)
-        with database(request).tenant(ctx.tenant_id) as ts:
+        with db.tenant(ctx.tenant_id) as ts:
             skus = [p["sku"] for p in catalog.widget_products(ts, ctx.tenant_id, ctx.token, capabilities(request.app))]
+        language = settings_of(s.scalar(select(WidgetSettings).where(WidgetSettings.tenant_id == ctx.tenant_id)))["language"]
         try:
             face = body.face.model_dump() if body.face else None
-            out = ai_service.recommend(s, tenant, settings, request.app.state.rules, current_sku=sku, product_skus=skus, face=face,
-                                       body=_small_body(body.body), category=body.category, limit=body.limit,
-                                       language=settings_of(s.scalar(select(WidgetSettings).where(WidgetSettings.tenant_id == ctx.tenant_id)))["language"])
+            ranked = ai_service.rank(s, tenant, settings, request.app.state.rules, current_sku=sku, product_skus=skus, face=face,
+                                     body=_small_body(body.body), category=body.category, limit=body.limit)
         except ai_service.AiUnavailable as exc:
             return {"available": False, "code": exc.code, "message": exc.message, "picks": []}
-    with database(request).tenant(ctx.tenant_id) as s:
-        catalog.record(s, ctx.tenant_id, ctx.session_id, "recommendation_shown", sku,
-                       {"count": len(out["picks"]), "ai_written": out["ai_written"]})
+    ai = ai_service.explain(settings, ranked, language)    # 2) AI provider: no database connection is held while it answers
+    with db.system() as s:                              # 3) metering (database)
+        out = ai_service.finish(s, ctx.tenant_id, ranked, ai)
+    enqueue_event(request.app, ctx.tenant_id, ctx.session_id, "recommendation_shown", sku,
+                  {"count": len(out["picks"]), "ai_written": out["ai_written"]})
     return {"available": True, **out}
 
 
@@ -191,14 +235,63 @@ class EventBody(BaseModel):
     detail: str = Field("", max_length=200)
 
 
+def _event_item(ctx: WidgetCtx, e: EventBody) -> Item | None:
+    if e.type not in catalog.EVENT_TYPES or e.type == "widget_opened":
+        return None
+    meta = {"detail": e.detail} if e.detail else None
+    if e.type == "live_started":
+        meta = {**(meta or {}), "tracking": "browser" if e.detail.startswith("browser") else "server"}
+    return Item("event", ctx.tenant_id, ctx.session_id, e.type, e.sku or ctx.sku, meta)
+
+
+def _live_seconds(ctx: WidgetCtx, e: EventBody) -> Item | None:
+    """'live_stopped' with detail 'browser:<seconds>': live-camera time tracked in the shopper's browser (plans and usage).
+    Server-tracked time is measured by the tracking process itself, so it is not taken from the browser."""
+    if e.type != "live_stopped" or not e.detail.startswith("browser:"):
+        return None
+    try:
+        secs = int(float(e.detail.split(":", 1)[1]))
+    except ValueError:
+        return None
+    return Item("live", ctx.tenant_id, ctx.session_id, seconds=max(0, secs), tracking="browser")
+
+
 @router.post("/event")
 def event(body: EventBody, request: Request, ctx: WidgetCtx = Depends(widget_ctx)) -> dict:
+    """One event (widget 3.0). Queued for the background writer; answers at once."""
     _guard(request, ctx)
-    if body.type not in catalog.EVENT_TYPES or body.type == "widget_opened":
+    item = _event_item(ctx, body)
+    if item is None:
         raise HTTPException(422, "Unknown event type.")
-    with database(request).tenant(ctx.tenant_id) as s:
-        catalog.record(s, ctx.tenant_id, ctx.session_id, body.type, body.sku or ctx.sku, {"detail": body.detail} if body.detail else None)
+    enqueue(request.app, item)
+    live = _live_seconds(ctx, body)
+    if live is not None:
+        enqueue(request.app, live)
     return {"ok": True}
+
+
+class EventBatch(BaseModel):
+    events: list[EventBody] = Field(min_length=1, max_length=50)
+    s: str = Field("", max_length=4096)              # the session token, for navigator.sendBeacon (it cannot send headers)
+
+
+@router.post("/events")
+def events(body: EventBatch, request: Request) -> dict:
+    """Several events at once (widget 3.1 sends them every few seconds and with sendBeacon when the window closes).
+    Unknown types are skipped, not refused, so an older widget never loses the whole batch."""
+    from tryon.saas.deps import bearer
+    ctx = widget_ctx_from_token(request.app, bearer(request) or body.s or request.query_params.get("s") or "")
+    rate_limit(request, "widget", ctx.session_id, cost=1 + len(body.events) / 10)
+    accepted = 0
+    for e in body.events:
+        item = _event_item(ctx, e)
+        if item is not None:
+            enqueue(request.app, item)
+            accepted += 1
+        live = _live_seconds(ctx, e)
+        if live is not None:
+            enqueue(request.app, live)
+    return {"ok": True, "accepted": accepted}
 
 
 @router.websocket("/track")
@@ -218,9 +311,4 @@ async def track(ws: WebSocket) -> None:
         await ws.close(code=1008)
         return
 
-    def _log():
-        with ws.app.state.db.tenant(ctx.tenant_id) as s:
-            catalog.record(s, ctx.tenant_id, ctx.session_id, "live_started", ctx.sku, {"tracker": tracker})
-
-    await run_in_threadpool(_log)
-    await run_tracking(ws, tracker)
+    await run_tracking(ws, tracker, ctx=ctx)

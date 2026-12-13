@@ -108,3 +108,25 @@ def password_problem(password: str, email: str = "") -> str | None:
 def fingerprint(value: str) -> str:
     """A short, non-reversible tag of a value (e.g. the current password hash): a reset link stops working once it changes."""
     return hashlib.sha256(value.encode()).hexdigest()[:16]
+
+
+# ── 3.1: stable, cacheable addresses for 3D model files ──────────────────────
+ASSET_URL_DAYS = 7          # an address stays the same for a week (browsers can reuse the download) ...
+ASSET_URL_GRACE = 1         # ... and keeps working for one more week after that
+
+
+def asset_signature(secret_key: str, tenant_id: int, asset_id: int, version: str, period: int) -> str:
+    raw = f"asset:{int(tenant_id)}:{int(asset_id)}:{version}:{int(period)}"
+    return _b64(hmac.new(secret_key.encode(), raw.encode(), hashlib.sha256).digest()[:18])
+
+
+def asset_period(now: float | None = None) -> int:
+    return int((time.time() if now is None else now) // 86400) // ASSET_URL_DAYS
+
+
+def asset_signature_ok(secret_key: str, tenant_id: int, asset_id: int, version: str, period: int, sig: str,
+                       now: float | None = None) -> bool:
+    current = asset_period(now)
+    if not (current - ASSET_URL_GRACE <= int(period) <= current):
+        return False
+    return hmac.compare_digest(sig or "", asset_signature(secret_key, tenant_id, asset_id, version, period))

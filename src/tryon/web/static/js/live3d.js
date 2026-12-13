@@ -5,6 +5,9 @@
 //   -> this page draws the glasses with the software renderer onto the SAME frame the pose belongs to.
 // The picture you see is the frame the pose was measured on, so the glasses never lag behind or float off the face;
 // the cost is about 60-100 ms of delay, like a slightly slow mirror.
+//
+// 3.1: the pose can also come from the shopper's own browser (useBrowser(): js/browser_tracker.js). Then no frame leaves
+// the device and the same small mirrored copy is tracked locally, giving the same reply the server would send.
 import { PoseSmoother } from "./tracker.js";
 import { exposureFor, renderGlasses } from "./tryon3d.js";
 import { compose } from "../engine/compose.js";
@@ -50,7 +53,12 @@ export class LiveTryOn {
     this.smoother = new PoseSmoother();
     this.lastSeen = 0;
     this._seq = 0; this._flip = 0; this._waiter = null; this._frameNo = 0;
+    this.browser = null;                 // a BrowserTracker: track on this device instead of the server
   }
+
+  /** Track in the browser with this (initialised) BrowserTracker, or on the server again with null. */
+  useBrowser(tracker) { this.browser = tracker || null; }
+  get tracking() { return this.browser ? "browser" : "server"; }
 
   setModel(model) { this.model = model; this.adapter = null; }
   /** Draw with a category adapter (static/engine) instead of the built-in glasses path. */
@@ -73,7 +81,7 @@ export class LiveTryOn {
     this.video.srcObject = this.stream;
     await this.video.play().catch(() => {});
     try {
-      await this._connect();
+      if (!this.browser) await this._connect();
     } catch (err) {
       this.stop();
       throw err;
@@ -101,10 +109,17 @@ export class LiveTryOn {
       let ready = false;
       const ws = (this.ws = new WebSocket(url));
       ws.binaryType = "arraybuffer";
-      const timer = setTimeout(() => reject(new LiveError("The live camera did not answer. Check the server and try again.")), 10000);
+      const fail = () => reject(new LiveError("The live camera did not answer. Check the server and try again."));
+      let timer = setTimeout(fail, 10000);
       ws.onmessage = (ev) => {
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
+        if (!ready && msg.waiting) {                   // 3.1: in line for a free live-camera slot
+          clearTimeout(timer);
+          timer = setTimeout(fail, ((msg.seconds_left || 20) + 10) * 1000);
+          this.onStatus("waiting", msg.message);
+          return;
+        }
         if (!ready) {
           clearTimeout(timer);
           if (msg.ready) { ready = true; resolve(); } else reject(new LiveError(msg.message || "The live camera is not available right now."));
@@ -136,10 +151,15 @@ export class LiveTryOn {
     const sw = SEND_W, sh = Math.round((SEND_W * h) / w);
     if (this.small.width !== sw) { this.small.width = sw; this.small.height = sh; }
     this.small.getContext("2d").drawImage(frame, 0, 0, sw, sh);
+    const seq = (this._seq = (this._seq % 0x7fffffff) + 1);
+    if (this.browser) {                               // tracked here: nothing is sent anywhere
+      let reply;
+      try { reply = this.browser.detect(this.small, seq); } catch { reply = { seq, ok: false, reason: "bad_frame" }; }
+      return { frame, reply };
+    }
     const blob = await new Promise((r) => this.small.toBlob(r, "image/jpeg", 0.72));
     if (!blob || !this.running || !this.ws || this.ws.readyState !== 1) return { frame, reply: null };
 
-    const seq = (this._seq = (this._seq % 0x7fffffff) + 1);
     const reply = new Promise((resolve) => { this._waiter = { seq, resolve }; });
     const body = new Uint8Array(4 + blob.size);
     new DataView(body.buffer).setUint32(0, seq, false);
@@ -154,8 +174,11 @@ export class LiveTryOn {
     while (this.running) {
       const cur = await next;
       if (!this.running) break;
-      const wait = MIN_INTERVAL - (performance.now() - t0);
-      if (wait > 0) await sleep(wait);
+      // Browser tracking runs on this page's main thread: always give the browser a turn (drawing, taps), and on a slow
+      // device track less often (about 60 % of the time at most) instead of freezing the page.
+      const interval = this.browser ? Math.min(250, Math.max(MIN_INTERVAL, this.browser.averageMs * 1.6)) : MIN_INTERVAL;
+      const wait = interval - (performance.now() - t0);
+      if (wait > 0 || this.browser) await sleep(Math.max(wait, 4));
       t0 = performance.now();
       next = this._captureAndSend();                  // the next frame is already travelling while this one is drawn
       if (cur.frame) this._present(cur.frame, cur.reply);

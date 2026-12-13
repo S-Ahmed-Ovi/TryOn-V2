@@ -18,6 +18,7 @@ TENANT_ROLE = "tryon_tenant"
 REQUIRED_TABLES = ("users", "tenants", "products", "assets", "widget_settings", "events",
                    "categories", "tracking_configs", "tryon_sessions", "product_images",   # 0002 = multi-category
                    "ai_usage", "invoices", "payments", "audit_log")                   # 0003 = production, AI, billing
+SCALE_TABLES = ("store_limits", "live_usage", "daily_rollups")                     # 0004 = TryOn 3.1 (checked by doctor)
 
 
 class DatabaseError(RuntimeError):
@@ -25,9 +26,19 @@ class DatabaseError(RuntimeError):
 
 
 class Database:
-    def __init__(self, url: str) -> None:
+    def __init__(self, url: str, *, pool_size: int = 10, max_overflow: int = 10, statement_timeout_ms: int = 0,
+                 pool_timeout: float = 10.0, application_name: str = "tryon") -> None:
+        """statement_timeout_ms > 0: PostgreSQL cancels any statement of this engine that runs longer (web requests);
+        0 = no limit (maintenance, migrations). pool_timeout: how long a request waits for a free connection."""
         self.url = url
-        self.engine = create_engine(url, pool_pre_ping=True, pool_size=10, max_overflow=10, pool_recycle=1800, future=True)
+        connect_args = {}
+        if make_url(url).get_backend_name() == "postgresql":
+            opts = f"-c application_name={application_name}"
+            if statement_timeout_ms > 0:
+                opts += f" -c statement_timeout={int(statement_timeout_ms)}"
+            connect_args["options"] = opts
+        self.engine = create_engine(url, pool_pre_ping=True, pool_size=pool_size, max_overflow=max_overflow, pool_recycle=1800,
+                                    pool_timeout=pool_timeout, connect_args=connect_args, future=True)
         self._sessions = sessionmaker(self.engine, expire_on_commit=False, future=True)
         self.rls = False
 
@@ -89,6 +100,13 @@ class Database:
             return True
         except Exception:  # noqa: BLE001 - role missing or not switchable: fall back to application-level scoping
             return False
+
+    def pool_status(self) -> dict:
+        pool = self.engine.pool
+        try:
+            return {"size": pool.size(), "checked_out": pool.checkedout(), "overflow": pool.overflow(), "idle": pool.checkedin()}
+        except AttributeError:                         # NullPool / StaticPool in tests
+            return {"status": pool.status()}
 
     def ping(self) -> None:
         with self.engine.connect() as conn:

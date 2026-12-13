@@ -1,0 +1,6 @@
+// The only parts of three.js the landing page's 3D viewer uses (tree-shaken by esbuild into one ES module).
+export { WebGLRenderer, Scene, PerspectiveCamera, HemisphereLight, DirectionalLight, Box3, Vector3, Color, Group, PMREMGenerator,
+  SRGBColorSpace, ACESFilmicToneMapping, MathUtils } from "three";
+export { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+export { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+export { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";

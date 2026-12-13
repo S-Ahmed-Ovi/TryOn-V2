@@ -5,6 +5,8 @@
 import { createAdapter } from "../engine/engine.js";
 import { GenericTryOn, TEXTS } from "./generic.js";
 import { LiveTryOn } from "../js/live3d.js";
+import { BrowserTracker, browserTrackingPossible } from "../js/browser_tracker.js";
+import { EventBuffer } from "./events.js";
 import { loadModel, preloadModel } from "../js/models.js";
 import { prepareFile } from "../js/photo.js";
 import { TryOnStage } from "../js/stage.js";
@@ -45,16 +47,25 @@ window.addEventListener("message", (ev) => {
 });
 
 // ── API ────────────────────────────────────────────────────────────────────
-async function call(path, options = {}) {
+async function call(path, options = {}, retried = false) {
   let res;
   try { res = await fetch(path, { ...options, headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) } }); }
   catch { throw new Error("We can't reach TryOn. Check your connection and try again."); }
+  if (res.status === 429 && !retried && (!options.method || options.method === "GET")) {
+    // very busy: wait as long as the server asks (at most 5 s) and try once more, without bothering the shopper
+    const wait = Math.min(5, Math.max(1, +res.headers.get("Retry-After") || 2));
+    await new Promise((r) => setTimeout(r, wait * 1000));
+    return call(path, options, true);
+  }
   let body = null;
   try { body = await res.json(); } catch { /* not JSON */ }
+  if (res.status === 429) throw Object.assign(new Error("Lots of shoppers are trying things on right now. Please try again in a few seconds."), { status: 429 });
   if (!res.ok) throw Object.assign(new Error((body && typeof body.detail === "string" && body.detail) || `TryOn had a problem (${res.status}).`), { status: res.status });
   return body;
 }
-const track = (type, sku) => call("/api/v1/widget/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, sku: sku || S.selected }) }).catch(() => {});
+// 3.1: events are collected and sent a few at a time (and with sendBeacon when the window closes), not one request each.
+const events = new EventBuffer({ url: "/api/v1/widget/events", token });
+const track = (type, sku, detail) => events.push(type, sku || S.selected, detail);
 
 // ── theme ──────────────────────────────────────────────────────────────────
 const lum = (hex) => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
@@ -213,12 +224,13 @@ async function applyProduct() {
 const stage = new TryOnStage($("#stage-canvas"));
 const generic = new GenericTryOn($("#photo-canvas"));
 const live = new LiveTryOn($("#live-canvas"), {
-  wsUrl: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/v1/widget/track?s=${encodeURIComponent(token)}`,
+  wsUrl: null,
   onStatus: (state, detail) => {
     const hint = $("#live-hint");
     const body = isGeneric() && product(S.selected).tracker === "pose";
     const texts = { starting: "Starting the camera…", no_face: body ? "Step back so your upper body is in view" : "Look at the camera",
       unusable: detail || (body ? "Face the camera with your shoulders and hips in view" : "Turn your face towards the camera") };
+    if (state === "waiting") texts.waiting = detail || "Lots of people are trying things on right now. One moment…";
     hint.hidden = !(state in texts);
     hint.textContent = texts[state] || "";
     toHost({ type: "tracking", state });
@@ -327,6 +339,30 @@ async function analyze(prepared) {
 }
 
 // ── live camera ────────────────────────────────────────────────────────────
+const trackers = {};                    // kind -> BrowserTracker (made once per widget, reused across products)
+const LIVE = { since: 0, tracking: "" };
+const wsBase = () => `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/v1/widget/track?s=${encodeURIComponent(token)}&wait=1`;
+
+/** 3.1: track the camera on this device when the store allows it and the browser can; else (or if it fails) the server. */
+async function chooseTracking(kind) {
+  const info = S.boot.tracking || {};
+  const model = kind === "pose" ? info.pose_model_url : info.face_model_url;
+  if (!info.browser || !model || !browserTrackingPossible()) return null;
+  try {
+    if (!trackers[kind]) {
+      $("#live-hint").hidden = false;
+      $("#live-hint").textContent = "Getting the camera ready on your device…";
+      const tr = new BrowserTracker(kind, info);
+      await tr.init();
+      trackers[kind] = tr;
+    }
+    return trackers[kind];
+  } catch (err) {
+    track("camera_error", S.selected, `browser tracking unavailable: ${String(err && err.message || err).slice(0, 150)}`);
+    return null;                                          // the server tracks instead
+  }
+}
+
 async function startLive() {
   if (S.live) return;
   S.live = true;
@@ -337,16 +373,19 @@ async function startLive() {
   try {
     live.siteName = S.boot.tenant.name;
     live.setAdjust(adjust());
+    const kind = isGeneric() ? p.tracker : "face";
     if (isGeneric()) {
       await generic.setProduct(p);
-      live.wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/v1/widget/track?s=${encodeURIComponent(token)}&tracker=${p.tracker}`;
       live.setAdapter(generic.adapter);
     } else {
-      live.wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/v1/widget/track?s=${encodeURIComponent(token)}`;
       live.setModel(await loadModel(p.model_url));
     }
+    live.useBrowser(await chooseTracking(kind));
+    live.wsUrl = isGeneric() ? `${wsBase()}&tracker=${p.tracker}` : wsBase();
     toHost({ type: "loading", stage: "camera" });
     await live.start();
+    LIVE.since = performance.now(); LIVE.tracking = live.tracking;
+    if (live.tracking === "browser") track("live_started", S.selected, `browser:${kind}`);
     track("mode_live");
     $("#btn-live2").textContent = "Back to photo";
     $("#btn-live2").hidden = !S.photo;
@@ -364,6 +403,10 @@ function stopLive() {
   if (!S.live) return;
   live.stop();
   S.live = false;
+  if (LIVE.tracking === "browser" && LIVE.since) {
+    track("live_stopped", S.selected, `browser:${Math.round((performance.now() - LIVE.since) / 1000)}`);
+  }
+  LIVE.since = 0;
   $("#btn-save").dataset.mode = "";
   $("#btn-retake").textContent = "New photo";
   $("#btn-live2").textContent = "Live camera";
@@ -406,11 +449,12 @@ $("#btn-save").addEventListener("click", async () => {
   document.body.append(a); a.click(); a.remove();
   track("snapshot_saved");
 });
-const closeWidget = () => { stopLive(); if (S.boot) track("widget_closed"); toHost({ type: "close" }); };
+const closeWidget = () => { stopLive(); if (S.boot) track("widget_closed"); events.flush(true); toHost({ type: "close" }); };
 $("#btn-close").addEventListener("click", closeWidget);
 $("#btn-err").addEventListener("click", closeWidget);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeWidget(); });
-window.addEventListener("pagehide", () => stopLive());
+window.addEventListener("pagehide", () => { stopLive(); events.flush(true); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") events.flush(true); });
 
 // ── start ──────────────────────────────────────────────────────────────────
 (async function start() {

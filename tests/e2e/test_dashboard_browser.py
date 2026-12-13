@@ -157,6 +157,25 @@ def answer(path: str, method: str, body):
         SAVED.append(("check", body))
         return {"checks": [{"key": "domains", "ok": True, "message": "At least one allowed domain"}],
                 "products": {"HEA-001": {"available": True, "category": "headwear"}}}
+    if p == "/api/v1/dashboard/home":                       # 3.1 workspace home
+        week = [{"date": f"2026-12-{d:02d}", "shoppers": d % 5} for d in range(4, 11)]
+        return {"today": {"shoppers": 7, "tryons": 5, "add_to_cart": 2, "orders": 1, "live_now": 1},
+                "yesterday": {"shoppers": 4, "add_to_cart": 1, "orders": 0}, "week": week, "timezone": "UTC",
+                "plan": {"name": "Starter", "period": "2026-12", "sessions": 850, "sessions_limit": 1000, "sessions_pct": 85.0, "state": "near",
+                         "message": "You have used 85% of your plan's 1,000 shopper sessions this month.", "live_minutes": 12.5, "live_minutes_limit": None}}
+    if p == "/api/v1/dashboard/shoppers":
+        return {"items": [{"id": "ab12cd34ef", "label": "Shopper AB12CD", "started_at": "2026-12-10T10:00:00+00:00", "last_event_at": "2026-12-10T10:01:00+00:00",
+                           "duration_seconds": 60, "sku": "HEA-001", "product": "Navy Cap", "category": "headwear", "device": "mobile", "os": "iOS",
+                           "browser": "Safari", "modes": ["photo"], "live_tracking": "", "events": 4, "added_to_cart": True, "purchased": False}],
+                "next_cursor": None, "facets": {"categories": ["headwear"]}}
+    if p.startswith("/api/v1/dashboard/shoppers/"):
+        return {"session": answer("/api/v1/dashboard/shoppers", "GET", None)["items"][0], "products_tried": [{"sku": "HEA-001", "name": "Navy Cap"}],
+                "events": [{"type": "widget_opened", "sku": "HEA-001", "product": "Navy Cap", "at": "2026-12-10T10:00:00+00:00", "meta": None},
+                           {"type": "add_to_cart", "sku": "HEA-001", "product": "Navy Cap", "at": "2026-12-10T10:01:00+00:00", "meta": None}]}
+    if p == "/api/v1/dashboard/team":
+        return {"members": [{"user_id": 1, "email": "owner@shop.test", "name": "Owner", "role": "owner", "you": True, "email_verified": False,
+                             "last_login_at": "2026-12-10T09:00:00+00:00", "invited": False}], "can_edit": True,
+                "roles": [{"key": "owner", "label": "Owner", "help": "Everything"}, {"key": "member", "label": "Member", "help": "Products"}]}
     if p == "/api/v1/dashboard/analytics":
         series = [{"date": f"2026-11-{d:02d}", "sessions": d % 4} for d in range(1, 31)]
         return {"days": 30, "sessions": 40, "live_sessions": 12, "photo_sessions": 30, "engaged_sessions": 25, "avg_events_per_session": 4.2,
@@ -304,10 +323,18 @@ def test_creator_billing_settings_admin_views(dash):
     assert page.is_visible("text=Not confirmed")
     page.screenshot(path=str(ART / "dashboard-settings.png"), full_page=True)
 
-    go(page, "admin")
-    page.wait_for_selector("text=Server configuration")
-    assert page.is_visible("text=Make invoices for 2026-11") and page.is_visible("text=Password reset link")
-    page.screenshot(path=str(ART / "dashboard-admin.png"), full_page=True)
+    # 3.1: platform administration is a separate console (/admin); the workspace only links to it, for admins
+    assert page.locator(".nav a[href='/admin']").count() == 1
+    go(page, "admin")                                                          # an old link lands on Home
+    page.wait_for_selector("text=Shoppers today")
+
+    go(page, "shoppers")
+    page.wait_for_selector(".inbox-item")
+    page.wait_for_selector("text=What happened")
+    assert page.locator(".inbox-detail .chip", has_text="Added to cart").is_visible() and page.is_visible("text=Products tried (1)")
+    page.screenshot(path=str(ART / "dashboard-shoppers.png"), full_page=True)
+    go(page, "team")
+    page.wait_for_selector("text=Add a team member")
 
     go(page, "analytics")
     assert page.is_visible("text=Try-on to purchase") and page.is_visible("text=Conversion tracking is not installed yet")

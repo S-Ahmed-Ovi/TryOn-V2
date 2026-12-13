@@ -21,12 +21,12 @@ def client_ip(request: Request) -> str:
     return (request.client.host if request.client else "")[:64]
 
 
-def rate_limit(request: Request, kind: str, key: str) -> None:
+def rate_limit(request: Request, kind: str, key: str, cost: float = 1.0) -> None:
     """429 with Retry-After when this caller used up its budget (tryon.platform.ratelimit)."""
     limiter = getattr(request.app.state, "rate_limiter", None)
     if limiter is None:
         return
-    wait = limiter.hit(kind, key)
+    wait = limiter.hit(kind, key, cost)
     if wait > 0:
         raise HTTPException(429, "Too many requests. Wait a moment and try again.", headers={"Retry-After": str(max(1, int(wait + 0.999)))})
 
@@ -53,6 +53,11 @@ class DashCtx:
     tenant_public_id: str
     tenant_name: str
     role: str
+    view_as: bool = False               # 3.1: a platform admin looking at a store read-only (admin console "view as store")
+
+
+VIEW_AS_MINUTES = 30
+READ_ONLY_METHODS = ("GET", "HEAD", "OPTIONS")
 
 
 def _dash_ctx_from_token(request: Request, token: str | None) -> DashCtx:
@@ -65,6 +70,14 @@ def _dash_ctx_from_token(request: Request, token: str | None) -> DashCtx:
         user = s.get(User, claims["uid"])
         if user is not None and int(claims.get("v", 0)) != int(user.token_version or 0):
             user = None                                       # signed out everywhere / password changed since this login
+        if claims.get("va") and user is not None:
+            # read-only "view as store": issued only to platform admins (console.view_as), short-lived, never for changes
+            tenant = s.get(Tenant, claims["tid"])
+            if not (user.is_platform_admin and tenant):
+                raise HTTPException(401, "Your session has ended. Sign in again.")
+            if request.method not in READ_ONLY_METHODS:
+                raise HTTPException(403, "You are viewing this store read-only. Changes are not possible here.")
+            return DashCtx(user.id, user.email, user.name, True, tenant.id, tenant.public_id, tenant.name, "viewer", True)
         member = s.scalar(select(TenantMember).where(TenantMember.user_id == claims["uid"], TenantMember.tenant_id == claims["tid"])) if user else None
         tenant = s.get(Tenant, claims["tid"]) if member else None
         if not (user and member and tenant):
@@ -122,17 +135,61 @@ class KeyCtx:
 
 
 def public_key_ctx(request: Request) -> KeyCtx:
-    """Browser SDK calls carry the PUBLIC key (X-TryOn-Key). It can only open widget sessions - nothing administrative."""
+    """Browser SDK calls carry the PUBLIC key (X-TryOn-Key). It can only open widget sessions - nothing administrative.
+    The key -> store lookup is cached for 30 s (disabling a key or suspending a store clears the cache at once)."""
+    from tryon.saas import caches
     key = (request.headers.get("x-tryon-key") or "").strip()
-    if not key.startswith("pk_"):
+    if not key.startswith("pk_") or len(key) > 120:
         raise HTTPException(401, "Missing or invalid TryOn public key.")
-    with database(request).system() as s:
-        row = s.execute(select(ApiKey, Tenant).join(Tenant, Tenant.id == ApiKey.tenant_id).where(ApiKey.public_key == key)).first()
-        if not row or row[0].status != "active":
-            raise HTTPException(401, "Unknown or disabled TryOn public key.")
-        if row[1].status != "active":
-            raise HTTPException(403, "This retailer's TryOn account is suspended.")
-        return KeyCtx(row[1].id, row[1].public_id, row[1].name, row[0].id)
+
+    def load():
+        with database(request).system() as s:
+            row = s.execute(select(ApiKey, Tenant).join(Tenant, Tenant.id == ApiKey.tenant_id).where(ApiKey.public_key == key)).first()
+            return None if not row else (row[0].id, row[0].status, row[1].id, row[1].public_id, row[1].name, row[1].status)
+    row = caches.PUBLIC_KEYS.get(key, load)
+    if not row or row[1] != "active":
+        raise HTTPException(401, "Unknown or disabled TryOn public key.")
+    if row[5] != "active":
+        raise HTTPException(403, "This retailer's TryOn account is suspended.")
+    return KeyCtx(row[2], row[3], row[4], row[0])
+
+
+def store_budget(request: Request, tenant_id: int) -> None:
+    """Per-store request budget (SDK + widget together), so one very busy store cannot starve the others. The rate is
+    TRYON_STORE_RPS (or the store's own value in store_limits); bursts up to 5 seconds' worth."""
+    limiter = getattr(request.app.state, "rate_limiter", None)
+    if limiter is None:
+        return
+    rps = store_limits(request.app, tenant_id).get("requests_per_second") or request.app.state.settings.store_rps
+    wait = limiter.hit_rate("store", str(tenant_id), float(rps), int(rps * 5))
+    if wait > 0:
+        raise HTTPException(429, "This store's try-on is very busy right now. Wait a moment and try again.",
+                            headers={"Retry-After": str(max(1, int(wait + 0.999)))})
+
+
+def store_limits(app, tenant_id: int) -> dict:
+    """The store's row in store_limits as a dict ({} = platform defaults). Cached 30 s."""
+    from tryon.saas import caches
+    from tryon.saas.models import StoreLimits
+    db = getattr(app.state, "db", None)
+    if db is None:
+        return {}
+
+    def load() -> dict:
+        try:
+            with db.system() as s:
+                r = s.get(StoreLimits, tenant_id)
+                return {} if r is None else {c: getattr(r, c) for c in ("plan_name", "monthly_sessions", "monthly_live_minutes",
+                                                                         "live_share_pct", "requests_per_second", "browser_tracking")}
+        except Exception:  # noqa: BLE001 - before migration 0004 the table does not exist: defaults
+            return {}
+    return caches.LIMITS.get(tenant_id, load)
+
+
+def browser_tracking_on(app, tenant_id: int) -> bool:
+    """Live camera tracked in the shopper's browser? The store's own switch, else the platform default."""
+    own = store_limits(app, tenant_id).get("browser_tracking") or "inherit"
+    return own == "on" or (own == "inherit" and app.state.settings.browser_tracking == "on")
 
 
 def secret_key_ctx(request: Request) -> KeyCtx:

@@ -14,10 +14,10 @@ from tryon.saas.models import (
     Asset,
     AuditLog,
     ConnectedStore,
-    Event,
     Invoice,
     Product,
     Tenant,
+    TryOnSession,
     User,
 )
 
@@ -29,7 +29,8 @@ def overview(request: Request, ctx: DashCtx = Depends(admin_ctx)) -> dict:
     with database(request).system() as s:                 # system session: sees every tenant
         products = dict(s.execute(select(Product.tenant_id, func.count()).group_by(Product.tenant_id)).all())
         models = dict(s.execute(select(Asset.tenant_id, func.count()).where(Asset.product_id.is_not(None)).group_by(Asset.tenant_id)).all())
-        sessions = dict(s.execute(select(Event.tenant_id, func.count(func.distinct(Event.session_id))).where(Event.event_type == "widget_opened").group_by(Event.tenant_id)).all())
+        # 3.1: one row per try-on in tryon_sessions (3.0 counted DISTINCT session ids over every raw event)
+        sessions = dict(s.execute(select(TryOnSession.tenant_id, func.count()).group_by(TryOnSession.tenant_id)).all())
         stores = {st.tenant_id: st for st in s.scalars(select(ConnectedStore))}
         rows = []
         for t in s.scalars(select(Tenant).order_by(Tenant.id)):
@@ -157,3 +158,61 @@ def audit_log(request: Request, limit: int = 200, ctx: DashCtx = Depends(admin_c
         return {"items": [{"at": services.iso(a.created_at), "action": a.action, "tenant": names.get(a.tenant_id, ""),
                            "user": emails.get(a.user_id, ""), "ip": a.ip, "detail": a.detail} for a in rows]}
 
+
+
+# ═══ 3.1: system health (the admin console's System page reads this every 10 s while it is visible) ═══
+_db_size_cache: dict = {}
+
+
+@router.get("/system")
+def system(request: Request, ctx: DashCtx = Depends(admin_ctx)) -> dict:
+    """Live cameras, models, database and pool, API latency and errors (last hour, in-process), CPU and memory, storage,
+    version, uptime, event-writer queue, and the tracking process (when TRYON_TRACKING_URL is set)."""
+    import json
+    import time
+    import urllib.request
+
+    from tryon import __version__
+    from tryon.api.system_info import disk, folder_size, process_stats
+    from tryon.saas import caches
+    app = request.app
+    st = app.state
+    settings = st.settings
+    db = database(request)
+    db_info: dict = {"pool": db.pool_status()}
+    hit = _db_size_cache.get("v")
+    if hit and time.monotonic() - hit[0] < 60:
+        db_info.update(hit[1])
+    else:
+        try:
+            with db.system() as s:                           # short: two catalogue queries, then the connection is returned
+                from sqlalchemy import text
+                size = s.execute(text("SELECT pg_database_size(current_database())")).scalar()
+                conns = s.execute(text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()")).scalar()
+            extra = {"size_bytes": int(size), "connections": int(conns)}
+            _db_size_cache["v"] = (time.monotonic(), extra)
+            db_info.update(extra)
+        except Exception as exc:  # noqa: BLE001 - show the problem on the page instead of failing it
+            db_info["error"] = type(exc).__name__
+    tracking = None
+    if settings.tracking_url:                                # no database connection is held during this call
+        try:
+            with urllib.request.urlopen(f"{settings.tracking_url}/internal/status", timeout=2) as r:
+                tracking = json.loads(r.read())
+        except Exception as exc:  # noqa: BLE001
+            tracking = {"error": f"The tracking process does not answer ({type(exc).__name__})."}
+    slots = st.live_slots.snapshot() if getattr(st, "live_slots", None) else None
+    return {
+        "version": __version__, "env": settings.env, "uptime_seconds": round(time.time() - getattr(st, "started_at", time.time())),
+        "live": {"this_process": slots, "tracking_process": tracking, "max_live_per_process": settings.max_live_sessions,
+                 "store_share_pct": settings.live_store_share_pct, "browser_tracking_default": settings.browser_tracking},
+        "models": {"face": st.detector is not None, "live_face": st.tracker_factory is not None,
+                   "pose": getattr(st, "pose_detector", None) is not None},
+        "database": db_info,
+        "api": st.latency.summary(60) if getattr(st, "latency", None) else {},
+        "process": process_stats(),
+        "storage": {"folder_bytes": folder_size(settings.storage_dir), "disk": disk(settings.storage_dir)},
+        "event_writer": st.event_writer.stats() if getattr(st, "event_writer", None) else None,
+        "caches": caches.all_stats(),
+        "threads": settings.threads,
+    }

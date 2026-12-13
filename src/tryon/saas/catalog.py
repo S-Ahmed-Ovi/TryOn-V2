@@ -370,11 +370,35 @@ def resolve(s: Session, tenant_id: int, product_ids: list[str], caps: Capabiliti
     return out
 
 
-def model_url(asset: Asset, token: str) -> str:
-    return f"/api/v1/widget/assets/{asset.id}/file?s={token}"
+def model_url(asset: Asset, token: str, *, secret: str | None = None, storage=None) -> str:
+    """The address the widget downloads a 3D model from.
+    3.0: carries the widget session token, so it changes with every shopper and the browser never reuses a download.
+    3.1 (secret given): signed for this store and model, stable for a week and versioned by the file's size and date, so
+    a browser downloads each model once a week at most and a replaced model gets a new address."""
+    if secret is None:
+        return f"/api/v1/widget/assets/{asset.id}/file?s={token}"
+    from tryon.saas import security
+    version = asset_version(asset, storage)
+    period = security.asset_period()
+    sig = security.asset_signature(secret, asset.tenant_id, asset.id, version, period)
+    return f"/api/v1/widget/assets/{asset.id}/file?t={asset.tenant_id}&v={version}&p={period}&k={sig}"
 
 
-def widget_products(s: Session, tenant_id: int, token: str, caps: Capabilities) -> list[dict]:
+def asset_version(asset: Asset, storage=None) -> str:
+    """Short version string of a model file: its size and modification time (changes when the file is replaced)."""
+    import os
+    path = storage.read_path(asset.storage_path) if storage is not None else None
+    try:
+        st = os.stat(path) if path is not None else None
+    except OSError:
+        st = None
+    if st is None:
+        return f"{asset.size_bytes or 0:x}"
+    return f"{st.st_size:x}{int(st.st_mtime):x}"
+
+
+def widget_products(s: Session, tenant_id: int, token: str, caps: Capabilities, *, secret: str | None = None,
+                    storage=None) -> list[dict]:
     """Every product this tenant can show in the widget right now, with its models and tracking configuration."""
     rows = list(s.scalars(select(Product).where(Product.tenant_id == tenant_id, Product.status == "active", Product.published.is_(True))
                           .order_by(Product.name)))
@@ -392,7 +416,8 @@ def widget_products(s: Session, tenant_id: int, token: str, caps: Capabilities) 
                     "currency": p.currency, "image_url": p.image_url, "product_url": p.product_url, "category": p.category_key,
                     "category_label": cat.label, "adapter": cat.adapter, "tracker": cat.tracker, "quality": cat.quality,
                     "frame_shape": p.frame_shape or (main.meta or {}).get("frame_shape", ""),
-                    "model_url": model_url(main, token), "models": {a.slot: model_url(a, token) for a in a_list},
+                    "model_url": model_url(main, token, secret=secret, storage=storage),
+                    "models": {a.slot: model_url(a, token, secret=secret, storage=storage) for a in a_list},
                     "tracking": cfg})
     return out
 
@@ -400,7 +425,7 @@ def widget_products(s: Session, tenant_id: int, token: str, caps: Capabilities) 
 # ═══ sessions and events ══════════════════════════════════════════════════
 EVENT_TYPES = {"widget_opened", "photo_analyzed", "live_started", "product_switched", "snapshot_saved", "widget_closed",
                "analysis_failed", "camera_error", "camera_denied", "render_error", "mode_photo", "mode_live", "product_viewed",
-               "recommendation_shown", "recommendation_clicked"}
+               "recommendation_shown", "recommendation_clicked", "live_stopped"}
 # Sent by the merchant's own page through the SDK (TryOn.track): the shop side of the conversion funnel.
 SHOP_EVENT_TYPES = {"add_to_cart", "purchase"}
 

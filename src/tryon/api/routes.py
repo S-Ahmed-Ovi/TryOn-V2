@@ -3,6 +3,7 @@ authenticated WebSocket, tryon.saas.api.widget)."""
 from __future__ import annotations
 
 import asyncio
+import time
 
 import cv2
 import numpy as np
@@ -22,7 +23,8 @@ def _status(request: Request) -> dict:
     st = request.app.state
     return {"version": __version__, "face_model": st.detector is not None, "live_camera": st.tracker_factory is not None,
             "body_model": getattr(st, "pose_tracker_factory", None) is not None, "database": st.db is not None,
-            "live_sessions": st.live_sessions, "max_live_sessions": st.settings.max_live_sessions}
+            "live_sessions": st.live_sessions, "max_live_sessions": st.settings.max_live_sessions,
+            "live_waiting": len(st.live_slots.waiting) if getattr(st, "live_slots", None) else 0}
 
 
 @router.get("/health")
@@ -65,9 +67,12 @@ def read_photo(request: Request, photo: UploadFile, need_face_model: bool = True
     return detector, bgr
 
 
-async def run_tracking(ws: WebSocket, tracker: str = "face") -> None:
+async def run_tracking(ws: WebSocket, tracker: str = "face", ctx=None) -> None:
     """The live-tracking loop. The browser sends camera frames (4-byte number + JPEG); each one is answered with the head
-    pose (tracker="face") or body landmarks (tracker="pose", needs the pose model). One tracker per connection, nothing stored."""
+    pose (tracker="face") or body landmarks (tracker="pose", needs the pose model). One tracker per connection, nothing stored.
+
+    `ctx` (the widget session) identifies the store: its share of the slots is limited (api/live_slots.py) and the camera
+    time is counted for its plan. While no slot is free the browser gets {"waiting": true, "position": n, "message": ...}."""
     state = ws.app.state
     await ws.accept()
     if tracker == "pose":
@@ -81,13 +86,40 @@ async def run_tracking(ws: WebSocket, tracker: str = "face") -> None:
         await ws.send_json({"error": "unavailable", "message": missing})
         await ws.close(code=1011)
         return
-    if state.live_sessions >= state.settings.max_live_sessions:
+    slots = _slots(state)
+    tenant_id = ctx.tenant_id if ctx is not None else 0
+    share = None
+    if ctx is not None and getattr(state, "db", None) is not None:
+        from tryon.saas.deps import store_limits
+        share = (await run_in_threadpool(store_limits, ws.app, tenant_id)).get("live_share_pct")
+
+    async def tell(position: int, seconds_left: int) -> None:
+        ahead = position - 1
+        await ws.send_json({"waiting": True, "position": position, "seconds_left": seconds_left,
+                            "message": ("Lots of people are trying things on right now. You're next." if ahead == 0 else
+                                        f"Lots of people are trying things on right now. {ahead} ahead of you.")})
+    # Only widgets that understand "waiting" messages ask to wait (&wait=1, widget 3.1+); older ones get "busy" at once.
+    wait = state.settings.live_wait_seconds if ws.query_params.get("wait") == "1" else 0
+    try:
+        got = await slots.acquire(tenant_id, share, wait, tell)
+    except (WebSocketDisconnect, RuntimeError):         # the shopper left while waiting
+        return
+    if not got:
         await ws.send_json({"error": "busy", "message": "The live camera is busy right now. Try again in a minute, or use a photo."})
         await ws.close(code=1013)
         return
-    state.live_sessions += 1
+    state.live_sessions = slots.total
     live = None
+    started = time.monotonic()
     try:
+        if ctx is not None and getattr(state, "db", None) is not None:
+            from tryon.saas.events_writer import Item
+            started_event = Item("event", ctx.tenant_id, ctx.session_id, "live_started", ctx.sku, {"tracker": tracker, "tracking": "server"})
+            if getattr(state, "event_writer", None) is not None:
+                state.event_writer.put(started_event)
+            else:
+                from tryon.saas.events_writer import enqueue
+                await run_in_threadpool(enqueue, ws.app, started_event)
         live = await run_in_threadpool(factory)
         await ws.send_json({"ready": True, "fov_y": FOV_Y_DEG, "tracker": tracker})
         while True:
@@ -104,10 +136,32 @@ async def run_tracking(ws: WebSocket, tracker: str = "face") -> None:
     except RuntimeError:                                  # the socket was closed under us
         pass
     finally:
-        state.live_sessions -= 1
+        slots.release(tenant_id)
+        state.live_sessions = slots.total
         if live is not None:
             await run_in_threadpool(live.close)
+        if ctx is not None and getattr(state, "db", None) is not None:
+            from tryon.saas.events_writer import Item
+            usage = Item("live", ctx.tenant_id, ctx.session_id, seconds=int(time.monotonic() - started), tracking="server")
+            writer = getattr(state, "event_writer", None)
+            try:
+                if writer is not None:
+                    writer.put(usage)            # a non-blocking append: safe here, even while the socket task is being cancelled
+                else:
+                    from tryon.saas.events_writer import enqueue
+                    await run_in_threadpool(enqueue, ws.app, usage)
+            except Exception:  # noqa: BLE001 - usage counting must never break the socket close
+                pass
         try:
             await ws.close()
         except RuntimeError:
             pass
+
+
+def _slots(state):
+    """This process's live-camera slots (created on first use with TRYON_MAX_LIVE and TRYON_LIVE_STORE_SHARE)."""
+    from tryon.api.live_slots import LiveSlots
+    slots = getattr(state, "live_slots", None)
+    if slots is None or slots.capacity != state.settings.max_live_sessions:
+        slots = state.live_slots = LiveSlots(state.settings.max_live_sessions, state.settings.live_store_share_pct)
+    return slots

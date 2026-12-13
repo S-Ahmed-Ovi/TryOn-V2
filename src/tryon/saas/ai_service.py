@@ -9,9 +9,9 @@ from __future__ import annotations
 import calendar
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
 from tryon.ai import providers
 from tryon.billing import pricing
@@ -85,16 +85,28 @@ def _items(s: Session, tenant_id: int, skus: list[str]) -> list[engine.Item]:
                         int(pop.get(p.sku, 0))) for p in rows]
 
 
+ALSO_TRIED_SESSIONS = 2000            # look at most at this product's newest sessions (bounded work at any data size)
+
+
 def also_tried(s: Session, tenant_id: int, sku: str, days: int = 90) -> dict[str, int]:
-    """SKU -> number of sessions (last `days`) in which it was tried together with `sku`."""
-    e1, e2 = aliased(Event), aliased(Event)
-    since = func.now() - timedelta(days=int(days))
-    rows = s.execute(select(e2.sku, func.count(func.distinct(e2.session_id)))
-                     .join(e2, and_(e2.tenant_id == e1.tenant_id, e2.session_id == e1.session_id))
-                     .where(e1.tenant_id == tenant_id, e1.sku == sku, e1.session_id != "", e1.created_at >= since,
-                            e2.sku != sku, e2.sku != "")
-                     .group_by(e2.sku).order_by(func.count(func.distinct(e2.session_id)).desc()).limit(50)).all()
-    return {k: int(v) for k, v in rows}
+    """SKU -> number of sessions (last `days`) in which it was tried together with `sku`.
+
+    3.1: starts from the sessions opened for `sku` (index tryon_sessions (tenant_id, sku, started_at), newest
+    ALSO_TRIED_SESSIONS) and reads their events through (tenant_id, session_id). 3.0 scanned every event of the store
+    (no index on events.sku): ~0.9 s at 10 million events. Cached per store and product for 10 minutes."""
+    from tryon.saas import caches
+
+    def load() -> dict[str, int]:
+        since = func.now() - timedelta(days=int(days))
+        seed = (select(TryOnSession.session_id).where(TryOnSession.tenant_id == tenant_id, TryOnSession.sku == sku,
+                                                      TryOnSession.started_at >= since)
+                .order_by(TryOnSession.started_at.desc()).limit(ALSO_TRIED_SESSIONS).subquery())
+        rows = s.execute(select(Event.sku, func.count(func.distinct(Event.session_id)))
+                         .where(Event.tenant_id == tenant_id, Event.session_id.in_(select(seed.c.session_id)),
+                                Event.sku != sku, Event.sku != "")
+                         .group_by(Event.sku).order_by(func.count(func.distinct(Event.session_id)).desc()).limit(50)).all()
+        return {k: int(v) for k, v in rows}
+    return caches.ALSO_TRIED.get((tenant_id, sku, days), load)
 
 
 def check_allowed(s: Session, tenant: Tenant, settings) -> None:
@@ -104,10 +116,9 @@ def check_allowed(s: Session, tenant: Tenant, settings) -> None:
         raise AiUnavailable("cap_reached", "Recommendations are paused for this month.")
 
 
-def recommend(s: Session, tenant: Tenant, settings, rules, *, current_sku: str, product_skus: list[str], face: dict | None,
-              body: dict | None, category: str | None = None, language: str = "en", limit: int = 6, ai_call=None) -> dict:
-    """Rank the tenant's try-on-ready products for this shopper and (optionally) have the AI write the reasons.
-    `face`: {"shape", "probabilities", "measurements"} from the photo/live analysis; `body`: the pose result. No images."""
+def rank(s: Session, tenant: Tenant, settings, rules, *, current_sku: str, product_skus: list[str], face: dict | None,
+         body: dict | None, category: str | None = None, limit: int = 6) -> dict:
+    """Step 1 (needs the database): check the store may use AI, rank its products. Returns what `explain_and_finish` needs."""
     check_allowed(s, tenant, settings)
     profile = None
     if face and (face.get("shape") or face.get("probabilities")):
@@ -121,18 +132,38 @@ def recommend(s: Session, tenant: Tenant, settings, rules, *, current_sku: str, 
         items = [i for i in items if i.category == category]
     picks = engine.recommend(rules, items, face=profile, body=bodyp, also_tried=also_tried(s, tenant.id, current_sku),
                              exclude={current_sku}, limit=limit)
-    shopper = engine.describe_shopper(profile, bodyp, rules)
-    out = [p.as_dict() for p in picks]
-    ai = None
-    if tenant.ai_explanations and out:
-        names = {i.sku: {"name": i.name} for i in items}
-        ai = providers.explain(settings, shopper, out, names, language, call=ai_call)
-        if ai is not None:
-            for p in out:
-                if p["sku"] in ai.lines:
-                    p["reason"], p["ai_written"] = ai.lines[p["sku"]], True
-    meter(s, tenant.id, requests=1, ai_calls=1 if ai else 0, tokens_in=ai.tokens_in if ai else 0, tokens_out=ai.tokens_out if ai else 0)
-    return {"picks": out, "shopper": shopper, "ai_written": ai is not None}
+    return {"picks": [p.as_dict() for p in picks], "shopper": engine.describe_shopper(profile, bodyp, rules),
+            "names": {i.sku: {"name": i.name} for i in items}, "explain": bool(tenant.ai_explanations)}
+
+
+def explain(settings, ranked: dict, language: str = "en", ai_call=None):
+    """Step 2 (NO database connection held): ask the AI provider for the reasons. Network call, up to TRYON_AI_TIMEOUT."""
+    out = ranked["picks"]
+    if not (ranked["explain"] and out):
+        return None
+    ai = providers.explain(settings, ranked["shopper"], out, ranked["names"], language, call=ai_call)
+    if ai is not None:
+        for p in out:
+            if p["sku"] in ai.lines:
+                p["reason"], p["ai_written"] = ai.lines[p["sku"]], True
+    return ai
+
+
+def finish(s: Session, tenant_id: int, ranked: dict, ai) -> dict:
+    """Step 3 (database again): count the call for billing."""
+    meter(s, tenant_id, requests=1, ai_calls=1 if ai else 0, tokens_in=ai.tokens_in if ai else 0, tokens_out=ai.tokens_out if ai else 0)
+    return {"picks": ranked["picks"], "shopper": ranked["shopper"], "ai_written": ai is not None}
+
+
+def recommend(s: Session, tenant: Tenant, settings, rules, *, current_sku: str, product_skus: list[str], face: dict | None,
+              body: dict | None, category: str | None = None, language: str = "en", limit: int = 6, ai_call=None) -> dict:
+    """Rank the tenant's try-on-ready products for this shopper and (optionally) have the AI write the reasons.
+    `face`: {"shape", "probabilities", "measurements"} from the photo/live analysis; `body`: the pose result. No images.
+    One-session convenience form (CLI and tests). The widget uses rank / explain / finish so that no database connection
+    is held while the AI provider answers."""
+    ranked = rank(s, tenant, settings, rules, current_sku=current_sku, product_skus=product_skus, face=face, body=body,
+                  category=category, limit=limit)
+    return finish(s, tenant.id, ranked, explain(settings, ranked, language, ai_call))
 
 
 def purge_old_events(s: Session, days: int) -> int:

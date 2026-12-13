@@ -166,6 +166,57 @@ Answer `{"available": true, "picks": [{"sku", "category", "percent", "label", "s
 "top_pick", "ai_written?"}], "shopper": {"face_shape": {"key", "label"}} , "ai_written": bool}` or
 `{"available": false, "code": "disabled" | "cap_reached", "picks": []}`.
 
+## Widget API: events, live camera, 3D models (3.1)
+
+These are used by TryOn's own widget page; merchants do not call them. Listed because they change what a proxy or a
+firewall in front of TryOn must allow.
+
+* `POST /api/v1/widget/events` `{"s": <widget session token>, "events": [{"type", "sku", "detail"}, …]}`: up to 50 events
+  in one call (the widget sends them every few seconds and with `navigator.sendBeacon` when the window closes; the token may
+  be in the body because a beacon cannot send headers). Answers `{"ok": true, "accepted": n}` at once; the events are
+  written in the background. Unknown types are skipped. `POST /api/v1/widget/event` (one event) still works.
+* `WS /api/v1/widget/track?s=<token>[&tracker=pose][&wait=1]`: live camera tracked on the server. With `wait=1` a shopper
+  who finds every slot taken gets `{"waiting": true, "position": n, "seconds_left": s, "message": "…"}` every two seconds
+  until a slot is free (`{"ready": true, …}`) or the wait ends (`{"error": "busy", …}`, close code 1013). Without it,
+  `busy` comes at once (3.0 behaviour). No store gets more than its share of the slots.
+* 3D model addresses in `bootstrap` are now `/api/v1/widget/assets/{id}/file?t=&v=&p=&k=`: signed for the store and model,
+  the same for every shopper for a week (browsers reuse the download) and changed when the file is replaced. 3.0 addresses
+  (`?s=<token>`) still work.
+* `bootstrap.tracking`: `{"browser": bool, "server": true, "wait": true, "face_model_url", "pose_model_url", "vision_module",
+  "wasm_base"}`: whether the widget may track the camera in the browser, and where the files are (`/models/…`,
+  `/static/vendor/…`, all on TryOn's own origin).
+* `429` responses carry `Retry-After`. Since 3.1 a single store also has a budget across all its shoppers (`TRYON_STORE_RPS`
+  or the store's own value); the widget waits and retries once, then shows "Lots of shoppers are trying things on right now".
+
+## Dashboard APIs (3.1)
+
+Used by TryOn's own pages; listed for operators and for anyone automating around them. All need
+`Authorization: Bearer <dashboard token>` (from `POST /api/v1/auth/login`).
+
+**Merchant workspace** (`/api/v1/dashboard`, the signed-in store only; row-level security applies):
+
+| Method and path | What it does |
+|---|---|
+| `GET /home` | today (shoppers, try-ons, add to cart, orders, live cameras), yesterday, last 7 days, plan usage with `state` `none` / `ok` / `near` (80 %+) / `reached` and a message. Shoppers are never blocked by a plan limit. |
+| `GET /shoppers?since&until&category&device&mode=photo\|live\|none&outcome=cart\|purchase\|none&sku&cursor&limit=10..100` | anonymous try-on sessions, newest first; `{"items", "next_cursor", "facets"}`. Pass `next_cursor` back as `cursor` for the next page. |
+| `GET /shoppers/{id}` | one session: products tried and its events in order (a safe subset of their details). |
+| `GET /team`, `POST /team` `{email, name, role}`, `PATCH /team/{user}` `{role}`, `DELETE /team/{user}`, `POST /team/{user}/link` | the store's people. Owners and admins edit; the last owner cannot be removed or demoted; a new member gets a link to set a password (also returned, for when email is not set up). |
+
+**Admin console** (`/api/v1/admin/console`, platform administrators only; every change is in the security log):
+
+| Method and path | What it does |
+|---|---|
+| `GET /overview` | platform totals, stores that need attention, live cameras, 30-day trend. |
+| `GET /stores?q&status&sort&dir&page&per`, `GET /stores/{id}` | stores with usage; one store's detail (usage, limits, keys, team, chart, recent audit). |
+| `POST /stores/{id}/status` `{status: "active"\|"suspended", reason}` | suspend (a reason is required and shown to the store) or reactivate. |
+| `PUT /stores/{id}/limits` | per-store limits: `plan_name`, `monthly_sessions`, `monthly_live_minutes`, `live_share_pct`, `requests_per_second`, `browser_tracking` (`inherit` / `on` / `off`), `note`; with `change_ai_cap: true` also `ai_monthly_cap`. Empty means the platform default. |
+| `POST /stores/{id}/sign-out`, `POST /users/{id}/sign-out` | end every dashboard session of a store's team / of a user. |
+| `POST /users/{id}/reset-link` | a one-time password reset link. |
+| `POST /stores/{id}/view-as` | a read-only, 30-minute token for that store's workspace (only GET requests are accepted with it). |
+| `GET /users`, `GET /plans`, `GET /audit?store&user&action&since&until&page&per`, `GET /search?q` | lists, the security log and the global search. |
+
+`GET /api/v1/admin/system` (3.1) feeds the System page; the 3.0 admin endpoints (`/api/v1/admin/*`) are unchanged.
+
 ## Health
 
 `GET /healthz` (process alive), `GET /readyz` (database and face model ready; `503` otherwise), `GET /api/health`

@@ -8,3 +8,4 @@
 *.task binary
 *.webp binary
 *.woff2 binary
+*.wasm binary

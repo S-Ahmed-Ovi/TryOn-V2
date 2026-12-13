@@ -10,3 +10,4 @@ pillow>=10.0
 sqlalchemy>=2.0
 alembic>=1.13
 psycopg[binary]>=3.1      # PostgreSQL driver (no compiler needed on Windows)
+tzdata>=2024.1; sys_platform == "win32"   # time zones on Windows (3.1 reporting days)

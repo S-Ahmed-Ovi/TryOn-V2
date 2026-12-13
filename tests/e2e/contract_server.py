@@ -275,6 +275,14 @@ class Handler(BaseHTTPRequestHandler):
                 return
             LOG.append({**json.loads(self._body() or b"{}"), "sid": ctx["sid"]})
             return self._json(200, {"ok": True})
+        if p == "/api/v1/widget/events":                 # 3.1: batches (token in the body for sendBeacon)
+            body = json.loads(self._body() or b"{}")
+            claims = security.read_token(body.get("s") or "", "widget", SECRET)
+            if not claims:
+                return self._json(401, {"detail": "expired"})
+            for e in body.get("events") or []:
+                LOG.append({**e, "sid": claims["sid"]})
+            return self._json(200, {"ok": True, "accepted": len(body.get("events") or [])})
         if p == "/api/v1/widget/analyze":
             ctx = self._widget_ctx(q)
             if ctx is None:
