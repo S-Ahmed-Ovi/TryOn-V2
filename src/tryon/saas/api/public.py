@@ -15,7 +15,8 @@ from sqlalchemy import select
 
 from tryon.platform import categories
 from tryon.platform import widget_config as wcfg
-from tryon.saas import catalog, security, services
+from tryon.saas import caches, catalog, security, services
+from tryon.saas.events_writer import Item, enqueue
 from tryon.saas.deps import (
     KeyCtx,
     capabilities,
@@ -23,6 +24,7 @@ from tryon.saas.deps import (
     database,
     public_key_ctx,
     rate_limit,
+    store_budget,
 )
 from tryon.saas.domains import origin_allowed
 from tryon.saas.models import (
@@ -40,8 +42,12 @@ API_VERSION = "2"
 
 def _check_origin(request: Request, ctx: KeyCtx) -> str:
     origin = request.headers.get("origin", "")
-    with database(request).tenant(ctx.tenant_id) as s:
-        domains = [d.domain for d in s.scalars(select(AllowedDomain).where(AllowedDomain.tenant_id == ctx.tenant_id, AllowedDomain.status == "active"))]
+
+    def load() -> list[str]:
+        with database(request).tenant(ctx.tenant_id) as s:
+            return [d.domain for d in s.scalars(select(AllowedDomain).where(AllowedDomain.tenant_id == ctx.tenant_id,
+                                                                             AllowedDomain.status == "active"))]
+    domains = caches.DOMAINS.get(ctx.tenant_id, load)      # cached 30 s; editing domains clears it at once
     if not origin_allowed(origin, domains):
         shown = origin or "an unknown website"
         raise HTTPException(403, f"{shown} is not an allowed domain for this TryOn account. Add it under Website integration in the TryOn dashboard.")
@@ -63,6 +69,7 @@ def _stamp_script_seen(request: Request, ctx: KeyCtx) -> None:
 
 def _guard(request: Request, ctx: KeyCtx, kind: str = "public") -> str:
     rate_limit(request, kind, f"{ctx.key_id}:{client_ip(request)}")
+    store_budget(request, ctx.tenant_id)
     origin = _check_origin(request, ctx)
     _stamp_script_seen(request, ctx)
     return origin
@@ -173,20 +180,13 @@ def shop_event(body: ShopEventBody, request: Request, ctx: KeyCtx = Depends(publ
     if body.type not in catalog.SHOP_EVENT_TYPES:
         raise HTTPException(422, {"code": "invalid_event", "message": "type must be add_to_cart or purchase."})
     origin = _guard(request, ctx)
-    from tryon.saas.models import Event, TryOnSession
     recorded = 0
-    with database(request).tenant(ctx.tenant_id) as s:
-        for n, pid in enumerate(dict.fromkeys(x.strip() for x in body.product_ids if x.strip())):
-            sid = body.sessions[n].strip()[:64] if n < len(body.sessions) else ""
-            p = s.scalar(select(Product).where(Product.tenant_id == ctx.tenant_id, Product.sku == pid[:80]))
-            if sid:
-                sess = s.scalar(select(TryOnSession).where(TryOnSession.tenant_id == ctx.tenant_id, TryOnSession.session_id == sid))
-                if sess is None or (p is not None and sess.sku != p.sku and sess.product_id != p.id):
-                    sid = ""
-            meta = {"order_id": body.order_id} if body.order_id else {}
-            if body.value is not None and n == 0:
-                meta.update(value=round(float(body.value), 2), currency=body.currency.upper())
-            s.add(Event(tenant_id=ctx.tenant_id, session_id=sid, product_id=p.id if p else None, sku=pid[:80], event_type=body.type,
-                        origin=origin[:255], category_key=p.category_key if p else "", meta=meta or None))
-            recorded += 1
+    # Queued for the background writer, which checks each try-on session belongs to this store and product.
+    for n, pid in enumerate(dict.fromkeys(x.strip() for x in body.product_ids if x.strip())):
+        sid = body.sessions[n].strip()[:64] if n < len(body.sessions) else ""
+        meta = {"order_id": body.order_id} if body.order_id else {}
+        if body.value is not None and n == 0:
+            meta.update(value=round(float(body.value), 2), currency=body.currency.upper())
+        enqueue(request.app, Item("shop", ctx.tenant_id, sid, body.type, pid[:80], meta or None, origin=origin))
+        recorded += 1
     return {"ok": True, "recorded": recorded}

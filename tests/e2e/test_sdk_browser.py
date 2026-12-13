@@ -121,6 +121,16 @@ def widget_frame(pg):
     raise AssertionError("widget iframe not found")
 
 
+def wait_log(check, timeout=8.0):
+    """3.1 widgets send events in batches (every few seconds, and when the window closes): poll the server's log."""
+    end = time.time() + timeout
+    while time.time() < end:
+        if check(json.loads(urllib.request.urlopen(f"{BASE}/__log").read())):
+            return True
+        time.sleep(0.2)
+    return False
+
+
 def canvas_png(frame, selector):
     data = frame.evaluate(f"document.querySelector({json.dumps(selector)}).toDataURL('image/png')")
     import base64
@@ -210,9 +220,8 @@ def test_ai_recommendations_appear_after_a_photo(shop):
     w.locator("#recs .rec").first.click()
     pg.wait_for_timeout(600)
     (ART / "widget-recommendations.png").write_bytes(w.locator(".shell").screenshot())
-    log = json.loads(urllib.request.urlopen(f"{BASE}/__log").read())
-    assert any(e.get("type") == "recommendation_clicked" for e in log)
-    pg.evaluate("TryOn.close()")
+    pg.evaluate("TryOn.close()")                                                     # 3.1: events go in batches; closing sends the rest
+    assert wait_log(lambda log: any(e.get("type") == "recommendation_clicked" for e in log))
     assert not errors
 
 
@@ -248,8 +257,8 @@ def test_live_camera_tracks_a_real_face(shop, fake_camera):
     (ART / "live-headwear.png").write_bytes(png)
     log = json.loads(urllib.request.urlopen(f"{BASE}/__log").read())
     assert any(e["type"] == "live_started" for e in log) and any(e["type"] == "tracked_frame" for e in log)
-    assert any(e.get("type") == "mode_live" for e in log)
-    pg.evaluate("TryOn.close()")
+    pg.evaluate("TryOn.close()")                                                     # 3.1: the widget's own events come in batches
+    assert wait_log(lambda log: any(e.get("type") == "mode_live" for e in log))
     assert not errors
 
 

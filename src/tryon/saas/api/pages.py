@@ -58,6 +58,29 @@ def dashboard(request: Request) -> HTMLResponse:
     return _html("app.html", request)
 
 
+@router.get("/api/landing/tracking", include_in_schema=False)
+def landing_tracking() -> dict:
+    """Where the landing page's "Your camera" demo finds MediaPipe and the face model (all on our own origin). It runs
+    entirely in the visitor's browser: the server's live tracking is never used by the landing page."""
+    from tryon.config import ASSETS_DIR
+    face = ASSETS_DIR / "models" / "face_landmarker.task"
+    url = None
+    if face.is_file():
+        st = face.stat()
+        url = f"/models/face_landmarker.task?v={st.st_size:x}{int(st.st_mtime):x}"
+    return {"face_model_url": url, "vision_module": "/static/vendor/mediapipe-tasks-vision-1.3.0/vision_bundle.mjs",
+            "wasm_base": "/static/vendor/mediapipe-tasks-vision-1.3.0/wasm"}
+
+
+@router.get("/admin")
+def admin_console(request: Request) -> HTMLResponse:
+    """The platform admin console (3.1). The page itself only loads a small gate (static/saas/admin/boot.js) that sends
+    anyone who is not a platform admin to /app; every console API call is checked on the server (admin_ctx)."""
+    response = _html("admin.html", request)
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
 @router.get("/login")
 def login() -> RedirectResponse:
     return RedirectResponse("/app#/login")

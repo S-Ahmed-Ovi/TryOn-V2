@@ -8,6 +8,7 @@ from tryon.saas.api.dashboard import (
     products,  # noqa: F401
     store,  # noqa: F401
     widget_settings,  # noqa: F401
+    workspace,  # noqa: F401 - 3.1: home, shoppers, team
 )
 from tryon.saas.api.dashboard._common import router
 

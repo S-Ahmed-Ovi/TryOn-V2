@@ -51,10 +51,23 @@ class RateLimiter:
             self._buckets[(kind, key)] = (tokens, now)
             return (cost - tokens) / limit.per_second
 
+    def hit_rate(self, kind: str, key: str, per_second: float, capacity: int, cost: float = 1.0) -> float:
+        """Like `hit`, with the rate given by the caller (per-store budgets whose rate depends on the store's plan)."""
+        now = self.clock()
+        with self._lock:
+            tokens, last = self._buckets.get((kind, key), (float(capacity), now))
+            tokens = min(capacity, tokens + (now - last) * per_second)
+            if tokens >= cost:
+                self._buckets[(kind, key)] = (tokens - cost, now)
+                return 0.0
+            self._buckets[(kind, key)] = (tokens, now)
+            return (cost - tokens) / per_second
+
     def _evict(self, now: float) -> None:
         if len(self._buckets) <= self.max_keys:
             return
-        full = [k for k, (t, last) in self._buckets.items() if t + (now - last) * self.limits[k[0]].per_second >= self.limits[k[0]].capacity]
+        full = [k for k, (t, last) in self._buckets.items()
+                if k[0] in self.limits and t + (now - last) * self.limits[k[0]].per_second >= self.limits[k[0]].capacity]
         for k in full:
             del self._buckets[k]
         if len(self._buckets) > self.max_keys:                       # still too many: drop the oldest

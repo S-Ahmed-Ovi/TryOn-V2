@@ -1,15 +1,17 @@
 """TryOn database tables (SQLAlchemy). The SQL that creates them lives in src/tryon/saas/sql/0001_initial.sql and
-0002_multicategory.sql and 0003_production.sql (applied by Alembic); keep them in step. Every tenant-owned table has tenant_id (and PostgreSQL row-level security, see the migration)."""
+0002_multicategory.sql, 0003_production.sql and 0004_scale.sql (applied by Alembic); keep them in step. Every tenant-owned table has tenant_id (and PostgreSQL row-level security, see the migration)."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     Numeric,
@@ -60,6 +62,8 @@ class Tenant(Base):
     ai_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ai_enabled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     billing_email: Mapped[str] = mapped_column(String(255), default="")
+    status_reason: Mapped[str] = mapped_column(String(255), default="")      # 0004: why the store is suspended (admins only)
+    status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class TenantMember(Base):
@@ -191,6 +195,9 @@ class TryOnSession(Base):
     events_count: Mapped[int] = mapped_column(Integer, default=0)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)
     last_event_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)
+    added_to_cart: Mapped[bool] = mapped_column(Boolean, default=False)       # 0004: outcome flags for the Shoppers list
+    purchased: Mapped[bool] = mapped_column(Boolean, default=False)
+    live_tracking: Mapped[str] = mapped_column(String(10), default="")         # '' | server | browser
 
 
 class ProductVariant(Base):
@@ -309,3 +316,55 @@ class AuditLog(Base):
     ip: Mapped[str] = mapped_column(String(64), default="")
     detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)
+
+
+# ═══ 0004: scale ══════════════════════════════════════════════════════════
+class StoreLimits(Base):
+    """Per-store plan limits and switches. No row = the platform defaults from .env."""
+    __tablename__ = "store_limits"
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True)
+    plan_name: Mapped[str] = mapped_column(String(40), default="")
+    monthly_sessions: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    monthly_live_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    live_share_pct: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    requests_per_second: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    browser_tracking: Mapped[str] = mapped_column(String(10), default="inherit")
+    note: Mapped[str] = mapped_column(String(500), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class LiveUsage(Base):
+    __tablename__ = "live_usage"
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    tracking: Mapped[str] = mapped_column(String(10), primary_key=True)
+    seconds: Mapped[int] = mapped_column(BigInteger, default=0)
+    sessions: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class DailyRollup(Base):
+    __tablename__ = "daily_rollups"
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    dim: Mapped[str] = mapped_column(String(12), primary_key=True)
+    key: Mapped[str] = mapped_column(String(80), primary_key=True, default="")
+    sessions: Mapped[int] = mapped_column(Integer, default=0)
+    live_sessions: Mapped[int] = mapped_column(Integer, default=0)
+    photo_sessions: Mapped[int] = mapped_column(Integer, default=0)
+    engaged_sessions: Mapped[int] = mapped_column(Integer, default=0)
+    events_in_sessions: Mapped[int] = mapped_column(BigInteger, default=0)
+    duration_seconds: Mapped[float] = mapped_column(Float, default=0)
+    duration_sessions: Mapped[int] = mapped_column(Integer, default=0)
+    snapshots: Mapped[int] = mapped_column(Integer, default=0)
+    product_switches: Mapped[int] = mapped_column(Integer, default=0)
+    camera_errors: Mapped[int] = mapped_column(Integer, default=0)
+    photos_analyzed: Mapped[int] = mapped_column(Integer, default=0)
+    add_to_cart: Mapped[int] = mapped_column(Integer, default=0)
+    purchases: Mapped[int] = mapped_column(Integer, default=0)
+    add_to_cart_tried: Mapped[int] = mapped_column(Integer, default=0)
+    purchases_tried: Mapped[int] = mapped_column(Integer, default=0)
+    revenue_tried: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
+    recs_shown: Mapped[int] = mapped_column(Integer, default=0)
+    recs_clicked: Mapped[int] = mapped_column(Integer, default=0)
+    built_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now)

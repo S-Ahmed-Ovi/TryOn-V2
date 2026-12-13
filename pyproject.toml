@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tryon"
-version = "3.0.3"
+version = "3.1.0"
 description = "Multi-category virtual try-on SaaS (sunglasses, headwear, earrings, clothing) with a CPU-only 3D renderer and a public JavaScript SDK."
 readme = "README.md"
 requires-python = ">=3.10,<3.14"
@@ -19,6 +19,7 @@ dependencies = [
     "sqlalchemy>=2.0",
     "alembic>=1.13",
     "psycopg[binary]>=3.1",      # PostgreSQL driver
+    "tzdata>=2024.1; sys_platform == 'win32'",      # 3.1: time-zone database for reporting days (Linux has its own)
 ]
 
 [project.optional-dependencies]
@@ -35,5 +36,5 @@ tryon = ["assets/**/*", "resources/*.json", "web/**/*", "saas/sql/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "."]
+pythonpath = ["src", ".", "tests"]
 addopts = "-q"

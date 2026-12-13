@@ -196,7 +196,7 @@ main > section { max-width: var(--page); margin: 0 auto; padding: var(--s-900) v
 /* ── tagline reveal ─────────────────────────────────────────────────────── */
 .tagline { padding-top: var(--s-800) !important; padding-bottom: var(--s-800) !important; }
 .tagline-text { max-width: 680px; }
-.tagline-text .w { opacity: 0.3; transition: opacity 600ms var(--ease); }
+.tagline-text .w { opacity: 0.55; transition: opacity 600ms var(--ease); }
 .tagline-text .w.on { opacity: 1; }
 
 /* ── how it works ───────────────────────────────────────────────────────── */
@@ -215,7 +215,29 @@ main > section { max-width: var(--page); margin: 0 auto; padding: var(--s-900) v
 .tabs button[aria-selected="true"] { background: var(--ink); color: #fff; }
 .mirror { position: relative; aspect-ratio: 4 / 5; justify-self: center; width: 100%; max-width: 520px; border-radius: 24px; overflow: hidden; background: var(--photo); }
 .mirror canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 500ms var(--ease); }
-.mirror.ready canvas { opacity: 1; }
+.mirror.ready #mirror-canvas { opacity: 1; }
+/* 3.1: three demo modes in the same frame */
+.modes { display: flex; flex-wrap: wrap; gap: var(--s-50); }
+.modes button { padding: var(--s-75) var(--s-200); border: 1px solid rgba(20, 20, 20, 0.16); border-radius: 9999px; background: transparent; color: var(--ink); cursor: pointer; }
+.modes button[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.modes button:focus-visible, .tabs button:focus-visible, .swatches button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mirror .viewer, .mirror .camera { position: absolute; inset: 0; display: none; }
+.mirror[data-mode="viewer"] .viewer, .mirror[data-mode="camera"] .camera { display: block; }
+.mirror[data-mode="viewer"] #mirror-canvas, .mirror[data-mode="camera"] #mirror-canvas, .mirror:not([data-mode="face"]) .mirror-skeleton { display: none; }
+.mirror[data-mode="viewer"] { background: radial-gradient(120% 90% at 50% 30%, #fff, var(--photo)); }
+.viewer-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; outline: none; }
+.viewer-canvas:focus-visible { box-shadow: inset 0 0 0 3px var(--ink); }
+.viewer-progress { position: absolute; left: 20%; right: 20%; top: 50%; height: 4px; border-radius: 4px; background: rgba(20, 20, 20, 0.1); overflow: hidden; transition: opacity 300ms; }
+.viewer-progress i { display: block; height: 100%; width: 0; background: var(--ink); transition: width 200ms; }
+.viewer-progress.done { opacity: 0; }
+.viewer-tap { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); border: 0; border-radius: 9999px; padding: var(--s-75) var(--s-200); background: rgba(20, 20, 20, 0.78); color: #fff; }
+.viewer-reset { position: absolute; right: 14px; top: 14px; border: 1px solid rgba(20, 20, 20, 0.16); border-radius: 9999px; padding: 6px 12px; background: rgba(255, 255, 255, 0.85); cursor: pointer; }
+.camera #camera-canvas { opacity: 1; }
+.camera-start { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--s-200); padding: var(--s-300); text-align: center; background: var(--photo); }
+.demo-sliders { display: flex; flex-wrap: wrap; gap: var(--s-200); }
+.demo-sliders label { display: flex; align-items: center; gap: var(--s-75); }
+.demo-sliders input { width: 140px; accent-color: var(--ink); }
+.anchor-note { max-width: 46ch; color: var(--ink); }
 .swatches { display: flex; flex-wrap: wrap; gap: var(--s-75); }
 .swatches button { padding: var(--s-75) var(--s-100); border-radius: 9999px; border: 1px solid rgba(20, 20, 20, 0.16); background: transparent; color: var(--ink);
   font-family: inherit; cursor: pointer; transition: background-color 300ms var(--ease), border-color 300ms var(--ease); }
@@ -328,3 +350,5 @@ main > section { max-width: var(--page); margin: 0 auto; padding: var(--s-900) v
 .footer-links { display: flex; gap: var(--s-300); }
 .footer-links a { text-decoration: none; }
 .footer-links a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.mirror .viewer-canvas { opacity: 1; }
+.demo-sliders[hidden], .camera-start[hidden], .viewer-tap[hidden], .viewer-reset[hidden], .modes button[hidden], .tabs button[hidden] { display: none; }

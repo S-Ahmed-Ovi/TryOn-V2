@@ -33,6 +33,35 @@ def _run(args) -> int:
     return 0
 
 
+def _doctor_31(s, db, line) -> None:
+    """TryOn 3.1 checks: migration 0004, rollups, browser tracking files, the tracking process."""
+    import urllib.request
+
+    from sqlalchemy import text
+
+    from tryon.config import WEB_DIR
+    with db.system() as session:
+        have = {r[0] for r in session.execute(text("select table_name from information_schema.tables where table_schema = 'public'"))}
+        line({"store_limits", "live_usage", "daily_rollups"} <= have, "migration 0004 (TryOn 3.1 tables)", "Run: alembic upgrade head")
+        if "daily_rollups" in have:
+            last = session.execute(text("select max(day) from daily_rollups")).scalar()
+            print(f"  info  analytics rollups up to {last or 'nothing yet'} (time zone {s.report_timezone}); "
+                  "run `python -m tryon rollups` once after upgrading, then `python -m tryon maintenance` daily")
+    vendor = WEB_DIR / "static" / "vendor" / "mediapipe-tasks-vision-1.3.0" / "wasm" / "vision_wasm_internal.wasm"
+    line(vendor.is_file(), "browser tracking files (MediaPipe for the browser)", "Restore src/tryon/web/static/vendor/ from the release")
+    print(f"  info  live tracking: browser tracking default {s.browser_tracking}; server: up to {s.max_live_sessions} cameras per "
+          f"process, at most {s.live_store_share_pct}% per store, shoppers wait up to {s.live_wait_seconds}s")
+    if s.tracking_url:
+        try:
+            with urllib.request.urlopen(f"{s.tracking_url}/healthz", timeout=2) as r:
+                line(r.status == 200, f"tracking process at {s.tracking_url}")
+        except Exception as exc:  # noqa: BLE001
+            line(False, f"tracking process at {s.tracking_url}: {type(exc).__name__}",
+                 "Start it (docs/DEPLOYMENT.md, 'tryon-tracking' service) or unset TRYON_TRACKING_URL")
+    else:
+        print("  info  TRYON_TRACKING_URL not set: live tracking runs inside the main process (fine for small servers)")
+
+
 def _doctor(_args) -> int:
     import json
 
@@ -93,8 +122,10 @@ def _doctor(_args) -> int:
     if s.database_url:
         try:
             from tryon.saas.db import Database, DatabaseError
-            info = Database(s.database_url).check()
+            dbx = Database(s.database_url)
+            info = dbx.check()
             line(True, f"database {info['database']} ({info['server']}); row-level security {'on' if info['row_level_security'] else 'off'}")
+            _doctor_31(s, dbx, line)
         except DatabaseError as exc:
             line(False, "database: " + str(exc).splitlines()[0], "\n        ".join(str(exc).splitlines()[1:]).strip())
         except Exception as exc:  # noqa: BLE001
@@ -161,14 +192,14 @@ def _invoices(args) -> int:
     return 0
 
 
-def _maintenance(_args) -> int:
-    """Daily housekeeping: delete analytics older than TRYON_DATA_RETENTION_DAYS, clean temporary upload files."""
+def _maintenance(args) -> int:
+    """Daily housekeeping: analytics rollups, raw-event retention (only after the days are rolled up), stale temporary files."""
     import time
 
-    from tryon.saas import ai_service
+    from tryon.saas import rollups
     s, db = _db()
-    with db.system() as session:
-        n = ai_service.purge_old_events(session, s.data_retention_days)
+    print(f"Analytics: report time zone {s.report_timezone}; raw events kept {s.raw_event_days} days, rollups {s.rollup_days} days.")
+    out = rollups.maintain(db, s, purge=not getattr(args, "no_purge", False))
     tmp = Path(s.storage_dir) / "tmp"
     removed = 0
     if tmp.is_dir():
@@ -176,7 +207,34 @@ def _maintenance(_args) -> int:
             if f.is_file() and time.time() - f.stat().st_mtime > 3600:
                 f.unlink(missing_ok=True)
                 removed += 1
-    print(f"Deleted {n} analytics rows older than {s.data_retention_days} days and {removed} stale temporary file(s).")
+    print(f"{out['stores']} store(s): {out['days_built']} day(s) rolled up; deleted {out['events_deleted']} raw event(s) and "
+          f"{out['sessions_deleted']} session(s) older than {s.raw_event_days} days, {out['rollups_deleted']} rollup row(s) older than "
+          f"{s.rollup_days} days, {removed} stale temporary file(s).")
+    if out["skipped_purge"]:
+        print("Raw events were kept for: " + ", ".join(out["skipped_purge"]) + " (run again; see the lines above).")
+    return 0
+
+
+def _rollups(args) -> int:
+    """Build (or rebuild) the analytics rollups without deleting anything. Run once after upgrading to 3.1."""
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from tryon.saas import rollups
+    from tryon.saas.models import Tenant
+    s, db = _db()
+    t = rollups.today(s.report_timezone)
+    with db.system() as session:
+        tenants = session.execute(select(Tenant.id, Tenant.name)).all()
+    for tid, name in tenants:
+        with db.tenant(tid) as session:
+            if args.rebuild:
+                n = rollups.save(session, tid, t - timedelta(days=args.days), t - timedelta(days=1), s.report_timezone)
+                print(f"{name}: rebuilt the last {args.days} day(s) ({n} rows)")
+            else:
+                n = rollups.ensure(session, tid, t - timedelta(days=args.days), t - timedelta(days=1), s.report_timezone, limit=None)
+                print(f"{name}: built {n} missing day(s)")
     return 0
 
 
@@ -199,7 +257,13 @@ def main(argv: list[str] | None = None) -> None:
     i = sub.add_parser("invoices", help="make the AI-recommendation invoices for a month that has ended")
     i.add_argument("period", nargs="?", help="YYYY-MM (default: last month)")
     i.set_defaults(fn=_invoices)
-    sub.add_parser("maintenance", help="delete old analytics and stale temporary files (run daily)").set_defaults(fn=_maintenance)
+    mt = sub.add_parser("maintenance", help="analytics rollups, delete old raw analytics and stale temporary files (run daily)")
+    mt.add_argument("--no-purge", action="store_true", help="build rollups but delete nothing")
+    mt.set_defaults(fn=_maintenance)
+    ru = sub.add_parser("rollups", help="build the analytics rollups (run once after upgrading to 3.1)")
+    ru.add_argument("--days", type=int, default=400, help="how many past days (default 400)")
+    ru.add_argument("--rebuild", action="store_true", help="recompute days that already have rollups")
+    ru.set_defaults(fn=_rollups)
     argv = list(argv if argv is not None else sys.argv[1:])
     if not argv or (argv[0].startswith("-") and argv[0] not in ("-h", "--help", "--version")):
         argv.insert(0, "run")                      # `tryon --port 9000` means `tryon run --port 9000`

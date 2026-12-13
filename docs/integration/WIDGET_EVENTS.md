@@ -58,7 +58,11 @@ All messages are plain objects. Each side checks:
 ## 3. Server-side events (analytics)
 
 The widget also records events on the TryOn server for the merchant's analytics. These are the types stored, as seen in
-the dashboard: `widget_opened`, `photo_analyzed`, `analysis_failed`, `live_started`, `mode_photo`, `mode_live`,
-`product_switched`, `snapshot_saved`, `camera_error`, `camera_denied`, `render_error`, `widget_closed`. Each session row
+the dashboard: `widget_opened`, `photo_analyzed`, `analysis_failed`, `live_started`, `live_stopped`, `mode_photo`,
+`mode_live`, `product_switched`, `snapshot_saved`, `camera_error`, `camera_denied`, `render_error`, `widget_closed`,
+`recommendation_shown`, `recommendation_clicked`. Since 3.1 the widget sends them in batches (every ~4 s, and with
+`sendBeacon` when the window closes), so a dashboard may show a session's last events a few seconds later. When the camera
+is tracked in the shopper's browser, `live_started` carries `browser:<face|pose>` and `live_stopped` the seconds used
+(for plan usage); nothing else changes. Each session row
 also records category, coarse device class (phone/tablet/computer), operating system, browser family, SDK version and
 which modes were used. No photos, frames or personal data are stored.

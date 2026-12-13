@@ -70,6 +70,8 @@ def _me(ctx: DashCtx, user: User | None = None, tenant: Tenant | None = None) ->
     if tenant is not None:
         out["tenant"]["sells"] = [c for c in (tenant.sells or "").split(",") if c]
         out["tenant"]["ai_enabled"] = bool(tenant.ai_enabled)
+    if ctx.view_as:
+        out["view_as"] = True                         # 3.1: the dashboard shows a "viewing read-only" banner
     return out
 
 

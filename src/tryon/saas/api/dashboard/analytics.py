@@ -5,7 +5,8 @@ from fastapi import Depends, Request
 from pydantic import BaseModel, Field
 
 from tryon.platform import categories
-from tryon.saas import catalog, services
+from tryon.saas import catalog, rollups, services  # noqa: F401
+from tryon.saas.events_writer import drain
 from tryon.saas.api.dashboard._common import (  # noqa: F401
     _store,
     _store_json,
@@ -26,12 +27,16 @@ from tryon.saas.models import (
 # ═══ analytics & settings ═════════════════════════════════════════════════
 @router.get("/analytics")
 def analytics(request: Request, days: int = 30, ctx: DashCtx = Depends(dash_ctx)) -> dict:
+    """3.1: read from the daily rollups (plus today, computed live) instead of counting raw events on every load.
+    Same JSON as 3.0. 'photos_analyzed' and 'top_products' now cover the chosen period (3.0: all time)."""
     days = max(1, min(days, 365))
+    drain(request.app)                                   # events queued a moment ago are counted
+    tz = request.app.state.settings.report_timezone
     with _tenant_scope(request, ctx) as s:
-        legacy = services.analytics(s, ctx.tenant_id, days=min(days, 60))
-        return {**legacy, **catalog.analytics(s, ctx.tenant_id, days=days), "legacy": {"photos_analyzed": legacy["photos_analyzed"],
-                                                                                        "top_products": legacy["top_products"]},
-                "top_products": legacy["top_products"], "recent": legacy["recent"], "photos_analyzed": legacy["photos_analyzed"]}
+        out = rollups.analytics(s, ctx.tenant_id, days=days, tz=tz)
+        out["recent"] = rollups.recent_events(s, ctx.tenant_id)
+        out["legacy"] = {"photos_analyzed": out["photos_analyzed"], "top_products": out["top_products"]}
+        return out
 
 
 class SettingsBody(BaseModel):
