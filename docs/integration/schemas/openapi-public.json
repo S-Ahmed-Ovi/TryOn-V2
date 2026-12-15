@@ -1,0 +1,995 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "TryOn public & integration API",
+  "version": "2.0.0",
+  "description": "The parts of the TryOn API that merchants use. Browser calls (SDK) use the PUBLIC key and are origin-checked; server-to-server calls use the SECRET key. The widget's own API (/api/v1/widget/*) is internal to the TryOn iframe and is not part of this contract. Full guide: docs/integration/API_REFERENCE.md."
+ },
+ "servers": [
+  {
+   "url": "http://localhost:8000",
+   "description": "local"
+  }
+ ],
+ "components": {
+  "securitySchemes": {
+   "publicKey": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "X-TryOn-Key",
+    "description": "pk_... (browser)"
+   },
+   "secretKey": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "sk_... (server only, never in a web page)"
+   }
+  },
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "properties": {
+     "detail": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "code": {
+          "type": "string"
+         },
+         "message": {
+          "type": "string"
+         },
+         "report": {
+          "type": "object"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "Resolve": {
+    "type": "object",
+    "properties": {
+     "available": {
+      "type": "boolean"
+     },
+     "category": {
+      "enum": [
+       "sunglasses",
+       "headwear",
+       "earrings",
+       "clothing"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "reason": {
+      "enum": [
+       "not_found",
+       "inactive",
+       "unpublished",
+       "no_model",
+       "tracker_unavailable"
+      ]
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "available"
+    ]
+   },
+   "Session": {
+    "type": "object",
+    "required": [
+     "token",
+     "session_id",
+     "widget_url",
+     "expires_in",
+     "product"
+    ],
+    "properties": {
+     "token": {
+      "type": "string"
+     },
+     "session_id": {
+      "type": "string"
+     },
+     "widget_url": {
+      "type": "string"
+     },
+     "expires_in": {
+      "type": "integer"
+     },
+     "product": {
+      "type": "object",
+      "properties": {
+       "sku": {
+        "type": "string"
+       },
+       "product_id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "category": {
+        "type": "string"
+       }
+      }
+     },
+     "tenant": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       }
+      }
+     },
+     "api_version": {
+      "type": "string"
+     }
+    }
+   },
+   "Product": {
+    "$ref": "schemas/product.schema.json"
+   },
+   "TrackingConfig": {
+    "$ref": "schemas/tracking-config.schema.json"
+   }
+  }
+ },
+ "paths": {
+  "/api/v1/public/config": {
+   "get": {
+    "summary": "Widget presentation and server capabilities",
+    "security": [
+     {
+      "publicKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "Origin",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Set by the browser; must be one of the merchant's allowed domains."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "widget": {
+           "$ref": "schemas/widget-settings.json"
+          },
+          "tenant": {
+           "type": "object"
+          },
+          "categories": {
+           "type": "array"
+          },
+          "api_version": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/public/products/resolve": {
+   "post": {
+    "summary": "Which product IDs can be tried on",
+    "security": [
+     {
+      "publicKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "Origin",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Set by the browser; must be one of the merchant's allowed domains."
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "product_ids"
+        ],
+        "properties": {
+         "product_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "products": {
+           "type": "object",
+           "additionalProperties": {
+            "$ref": "#/components/schemas/Resolve"
+           }
+          },
+          "api_version": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/public/sessions": {
+   "post": {
+    "summary": "Open a try-on session (the SDK does this)",
+    "security": [
+     {
+      "publicKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "Origin",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Set by the browser; must be one of the merchant's allowed domains."
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "product_id": {
+          "type": "string"
+         },
+         "sdk_version": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Session"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/public/availability": {
+   "post": {
+    "summary": "SDK 1.x: availability by SKU",
+    "deprecated": false,
+    "security": [
+     {
+      "publicKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "Origin",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Set by the browser; must be one of the merchant's allowed domains."
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "skus": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/public/widget/session": {
+   "post": {
+    "summary": "SDK 1.x: open a session by SKU",
+    "security": [
+     {
+      "publicKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "Origin",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Set by the browser; must be one of the merchant's allowed domains."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Session"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/ping": {
+   "get": {
+    "summary": "Check a secret key",
+    "security": [
+     {
+      "secretKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/categories": {
+   "get": {
+    "summary": "Categories and whether this server can track them",
+    "security": [
+     {
+      "secretKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/products": {
+   "get": {
+    "summary": "List products",
+    "security": [
+     {
+      "secretKey": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "category",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/products/sync": {
+   "post": {
+    "summary": "Upsert many products (feed format)",
+    "security": [
+     {
+      "secretKey": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "products"
+        ],
+        "properties": {
+         "products": {
+          "type": "array",
+          "items": {
+           "$ref": "schemas/feed-product.schema.json"
+          }
+         },
+         "mode": {
+          "enum": [
+           "partial",
+           "full"
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/products/{product_id}": {
+   "parameters": [
+    {
+     "name": "product_id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "put": {
+    "summary": "Create or update one product (idempotent)",
+    "security": [
+     {
+      "secretKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Product"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "summary": "One product with its models, tracking configuration and try-on readiness",
+    "security": [
+     {
+      "secretKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete a product and its models",
+    "security": [
+     {
+      "secretKey": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/products/{product_id}/model": {
+   "parameters": [
+    {
+     "name": "product_id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "Upload the product's 3D model (.glb | .gltf + resources | .zip)",
+    "security": [
+     {
+      "secretKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "files"
+        ],
+        "properties": {
+         "files": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "format": "binary"
+          }
+         },
+         "slot": {
+          "enum": [
+           "main",
+           "pair",
+           "left",
+           "right"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "m",
+           "cm",
+           "mm",
+           "in"
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "asset": {
+           "type": "object"
+          },
+          "tracking": {
+           "$ref": "#/components/schemas/TrackingConfig"
+          },
+          "tracking_stored": {
+           "type": "boolean"
+          }
+         }
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/products/{product_id}/tracking": {
+   "parameters": [
+    {
+     "name": "product_id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "put": {
+    "summary": "Save the placement",
+    "security": [
+     {
+      "secretKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TrackingConfig"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/sdk/versions.json": {
+   "get": {
+    "summary": "SDK releases served by this server",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

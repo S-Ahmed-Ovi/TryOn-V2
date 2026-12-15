@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found | {{SITE_NAME}}</title>
+<meta name="description" content="This page could not be found.">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="/static/saas/landing/favicon.svg">
+<link rel="stylesheet" href="/static/saas/landing.css">
+</head>
+<body class="page">
+<a class="skip button-sm" href="#main">Skip to content</a>
+<header class="nav-wrap">
+  <nav class="nav" aria-label="Main">
+    <a class="brand title-3" href="/" aria-label="{{SITE_NAME}} home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M10 25V14.5a6 6 0 0 1 12 0V25"/></svg>
+      {{SITE_NAME}}
+    </a>
+    <div class="nav-actions"><a class="btn btn-sm btn-ghost" href="/">Back to home</a></div>
+  </nav>
+</header>
+<main id="main" class="doc">
+<section class="notfound">
+  <p class="caption-3 muted">Error 404</p>
+  <h1 class="heading-2">This page isn't here</h1>
+  <p class="body-3 muted">The link may be old, or the address may have a typo. Everything else is where you left it.</p>
+  <div class="notfound-actions"><a class="btn btn-md" href="/">Back to home</a><a class="btn btn-md btn-ghost" href="/docs/integration/README.md">Integration guide</a></div>
+</section>
+</main>
+<footer class="footer footer-min">
+  <p class="caption-2 muted">{{SITE_NAME}}, virtual try on for online stores.</p>
+  <nav class="footer-links" aria-label="Footer"><a class="body-6" href="/">Home</a><a class="body-6" href="/privacy">Privacy</a><a class="body-6" href="/terms">Terms</a></nav>
+</footer>
+</body>
+</html>

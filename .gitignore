@@ -1,0 +1,60 @@
+# ── Secrets and local settings (never commit) ──
+.env
+.env.*
+!env.example
+*.pem
+*.key
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ── Node (only used for tests and building vendor files) ──
+node_modules/
+npm-debug.log*
+
+# ── Uploaded files and runtime data (stay on each machine) ──
+storage/
+data/storage/
+*.log
+logs/
+
+# ── Downloaded model (fetch with scripts/fetch_models.py) ──
+src/tryon/assets/models/pose_landmarker_*.task
+
+# ── Database dumps and backups ──
+*.dump
+*.sql.gz
+*.tgz
+backups/
+
+# ── Test output ──
+e2e-shots/
+tryon-e2e/
+test-results/
+lighthouse/
+
+# ── Zips (deliver them, don't commit them) ──
+*.zip
+
+# ── Editor / OS ──
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── made by setup.bat ──
+FIRST-LOGIN.txt
+.tryon-docker

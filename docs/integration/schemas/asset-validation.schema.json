@@ -1,0 +1,87 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://tryon.local/schemas/asset-validation.schema.json",
+ "title": "Model validation result (asset.validation in API answers)",
+ "type": "object",
+ "properties": {
+  "format": {
+   "enum": [
+    "glb",
+    "gltf"
+   ]
+  },
+  "notes": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "suggested_config": {
+   "$ref": "tracking-config.schema.json"
+  },
+  "report": {
+   "type": "object",
+   "properties": {
+    "ok": {
+     "type": "boolean"
+    },
+    "meshes": {
+     "type": "integer"
+    },
+    "primitives": {
+     "type": "integer"
+    },
+    "vertices": {
+     "type": "integer"
+    },
+    "triangles": {
+     "type": "integer"
+    },
+    "materials": {
+     "type": "integer"
+    },
+    "textures": {
+     "type": "integer"
+    },
+    "has_normals": {
+     "type": "boolean"
+    },
+    "has_uvs": {
+     "type": "boolean"
+    },
+    "extensions": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "bounds": {
+     "type": "object",
+     "properties": {
+      "min": {
+       "type": "array"
+      },
+      "max": {
+       "type": "array"
+      },
+      "size": {
+       "type": "array"
+      }
+     }
+    },
+    "errors": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "warnings": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}

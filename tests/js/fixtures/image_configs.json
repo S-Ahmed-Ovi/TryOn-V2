@@ -1,0 +1,185 @@
+{
+ "sunglasses": {
+  "w": 400,
+  "h": 140,
+  "placement": {
+   "anchor": [
+    0.5,
+    0.45
+   ],
+   "width_cm": 14.0,
+   "rotate_deg": 0.0
+  },
+  "width_cm": 14.0,
+  "tracking": {
+   "schema": "tryon.tracking/1",
+   "category": "sunglasses",
+   "anchor": "eyes",
+   "units": "cm",
+   "pivot": [
+    0.07,
+    -0.02205,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": 1.0,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "occlusion": {
+    "head": false
+   },
+   "options": {
+    "tilt_deg": 0.0
+   }
+  }
+ },
+ "headwear": {
+  "w": 400,
+  "h": 260,
+  "placement": {
+   "anchor": [
+    0.5,
+    0.92
+   ],
+   "width_cm": 20.0,
+   "rotate_deg": 0.0
+  },
+  "width_cm": 20.0,
+  "tracking": {
+   "schema": "tryon.tracking/1",
+   "category": "headwear",
+   "anchor": "crown",
+   "units": "cm",
+   "pivot": [
+    0.1,
+    -0.1196,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": 1.0,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "occlusion": {
+    "head": false
+   },
+   "options": {
+    "tilt_deg": 9.0,
+    "head_occluder_scale": 0.97
+   }
+  }
+ },
+ "earrings": {
+  "w": 60,
+  "h": 160,
+  "placement": {
+   "anchor": [
+    0.5,
+    0.04
+   ],
+   "width_cm": 2.0,
+   "rotate_deg": 0.0
+  },
+  "width_cm": 2.0,
+  "tracking": {
+   "schema": "tryon.tracking/1",
+   "category": "earrings",
+   "anchor": "earlobes",
+   "units": "cm",
+   "pivot": [
+    0.01,
+    -0.002133,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": 1.0,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "occlusion": {
+    "head": false
+   },
+   "options": {
+    "ears": "both",
+    "hang": "gravity",
+    "face_angle_deg": 0.0,
+    "mirror_right": true,
+    "lobe_offset_cm": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  }
+ },
+ "clothing": {
+  "w": 300,
+  "h": 500,
+  "placement": {
+   "region": "upper",
+   "left": 0.2,
+   "right": 0.8,
+   "top": 0.12,
+   "bottom": 0.62
+  },
+  "width_cm": 60.0,
+  "tracking": {
+   "schema": "tryon.tracking/1",
+   "category": "clothing",
+   "anchor": "shoulders",
+   "units": "cm",
+   "pivot": [
+    0.3,
+    -0.12,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": 1.0,
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "occlusion": {
+    "head": false
+   },
+   "options": {
+    "region": "upper",
+    "reference": {
+     "width_m": 0.36,
+     "length_m": 0.5
+    },
+    "fit": {
+     "width": 1.0,
+     "length": 1.0
+    },
+    "occlusion": {
+     "arms": true
+    }
+   }
+  }
+ }
+}

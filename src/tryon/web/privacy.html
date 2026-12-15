@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy | {{SITE_NAME}}</title>
+<meta name="description" content="How {{SITE_NAME}} handles shopper photos, AI recommendations, analytics and merchant accounts.">
+<link rel="icon" type="image/svg+xml" href="/static/saas/landing/favicon.svg">
+<link rel="stylesheet" href="/static/saas/landing.css">
+</head>
+<body class="page">
+<a class="skip button-sm" href="#main">Skip to content</a>
+<header class="nav-wrap">
+  <nav class="nav" aria-label="Main">
+    <a class="brand title-3" href="/" aria-label="{{SITE_NAME}} home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M10 25V14.5a6 6 0 0 1 12 0V25"/></svg>
+      {{SITE_NAME}}
+    </a>
+    <div class="nav-actions"><a class="btn btn-sm btn-ghost" href="/">Back to home</a></div>
+  </nav>
+</header>
+<main id="main" class="doc">
+<article class="doc-body">
+  <h1 class="heading-2">Privacy policy</h1>
+  <p class="body-3 muted">Last updated {{UPDATED}}. This policy explains how {{OPERATOR}} ("we") handles personal data in {{SITE_NAME}}, a virtual try-on service that online stores ("merchants") add to their product pages.</p>
+
+  <h2 class="heading-6">Who is responsible</h2>
+  <p class="body-3">{{OPERATOR}}{{ADDRESS}} runs {{SITE_NAME}}. Contact: <a href="mailto:{{EMAIL}}">{{EMAIL}}</a>. For shoppers, the merchant whose website you are on decides to offer the try-on and is responsible for its own website; we process try-on data on the merchant's behalf.</p>
+
+  <h2 class="heading-6">Shoppers: camera and photos</h2>
+  <p class="body-3">When you use the try-on, your photo or each camera frame is sent over an encrypted connection to our server, analysed in memory to find the face or body points the product is placed on, and then discarded. Photos and frames are never written to disk, kept, or used to identify you. The face shape and body proportions we estimate are used only to place the product and, if the merchant uses AI recommendations, to suggest products during that visit; they are not stored. A picture you save is made in your browser and stays on your device.</p>
+
+  <h2 class="heading-6">Shoppers: AI recommendations</h2>
+  <p class="body-3">If the merchant has switched AI recommendations on, we rank the merchant's products for you using the estimated face shape or body proportions. If an AI provider is configured, a short text describing that estimate (for example "oval face") and the product names are sent to that provider (Anthropic, OpenAI or Google) to write a one-sentence explanation. No photo, camera frame, name, IP address or other identifier is ever sent to an AI provider.</p>
+
+  <h2 class="heading-6">Shoppers: analytics and browser storage</h2>
+  <p class="body-3">For each merchant we record try-on events (a session starting, a product tried, switched or saved, the product category, the kind of device and browser) and, if the merchant uses conversion tracking, whether a product that was tried on was later added to the cart or bought. These events contain no images and no name, email or payment details. The {{SITE_NAME}} script keeps the identifiers of products you tried on in your browser's local storage for 7 days so a later purchase can be linked to the try-on; you can clear it with your browser's site data. We do not use advertising cookies.</p>
+
+  <h2 class="heading-6">Merchants: accounts and billing</h2>
+  <p class="body-3">We keep the merchant account's name, store name, email address, sign-in history and a security log of sensitive actions. Passwords are stored only as scrypt hashes and secret API keys only as SHA-256 hashes, so neither can be read back. If you pay online, the payment is handled by the payment provider you choose (bKash, SSLCommerz or Stripe); we receive the payment status and reference, never your card or wallet credentials.</p>
+
+  <h2 class="heading-6">How long we keep data</h2>
+  <p class="body-3">Photos and camera frames: not kept. Try-on analytics events: {{RETENTION}} days, then deleted. Merchant account data: while the account exists and up to 90 days after it is closed. Invoices and payment records: as long as accounting law requires.</p>
+
+  <h2 class="heading-6">Service providers</h2>
+  <p class="body-3">We use a hosting provider for our servers, and, when enabled, an AI provider for recommendation texts, an email provider for account emails, and payment providers for invoices. They process data only to provide their service to us.</p>
+
+  <h2 class="heading-6">Your rights</h2>
+  <p class="body-3">Depending on where you live, you can ask to access, correct or delete your personal data, or object to its use. Shoppers can contact the merchant or us; merchants can contact us at <a href="mailto:{{EMAIL}}">{{EMAIL}}</a>. Because we do not keep photos or identify shoppers, we usually hold no data that can be linked to a particular shopper.</p>
+
+  <h2 class="heading-6">Merchants' responsibilities</h2>
+  <p class="body-3">Merchants that add {{SITE_NAME}} to their website must tell their visitors about the try-on in their own privacy notice and, where the law requires, ask for consent before using conversion tracking.</p>
+</article>
+</main>
+<footer class="footer footer-min">
+  <p class="caption-2 muted">{{SITE_NAME}}, virtual try on for online stores.</p>
+  <nav class="footer-links" aria-label="Footer"><a class="body-6" href="/">Home</a><a class="body-6" href="/privacy">Privacy</a><a class="body-6" href="/terms">Terms</a></nav>
+</footer>
+</body>
+</html>

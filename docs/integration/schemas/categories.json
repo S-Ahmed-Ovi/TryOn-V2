@@ -1,0 +1,229 @@
+{
+ "version": 1,
+ "categories": [
+  {
+   "key": "sunglasses",
+   "label": "Sunglasses & eyewear",
+   "tracker": "face",
+   "adapter": "sunglasses",
+   "anchors": [
+    "eyes"
+   ],
+   "slots": [
+    "main"
+   ],
+   "size_range_m": [
+    0.1,
+    0.2
+   ],
+   "quality": "tracked",
+   "shopper_hint": "Face the camera with both eyes visible. Take off any glasses you are wearing.",
+   "limitations": [
+    "Lens prescription and exact frame-to-face fit are not measured."
+   ],
+   "default_tracking_config": {
+    "schema": "tryon.tracking/1",
+    "category": "sunglasses",
+    "anchor": "eyes",
+    "units": "m",
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.0,
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "occlusion": {
+     "head": true
+    },
+    "options": {
+     "tilt_deg": 4.0
+    }
+   }
+  },
+  {
+   "key": "headwear",
+   "label": "Caps & hats",
+   "tracker": "face",
+   "adapter": "headwear",
+   "anchors": [
+    "crown"
+   ],
+   "slots": [
+    "main"
+   ],
+   "size_range_m": [
+    0.14,
+    0.6
+   ],
+   "quality": "tracked",
+   "shopper_hint": "Face the camera and keep your forehead visible. Remove any hat you are wearing.",
+   "limitations": [
+    "Head pose is tracked from the face; the top and back of the head are a fitted shape, not measured.",
+    "Hair is not simulated: a cap sits on the head shape and may hide or float over voluminous hair."
+   ],
+   "default_tracking_config": {
+    "schema": "tryon.tracking/1",
+    "category": "headwear",
+    "anchor": "crown",
+    "units": "m",
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.0,
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "occlusion": {
+     "head": true
+    },
+    "options": {
+     "tilt_deg": 0.0,
+     "head_occluder_scale": 0.97
+    }
+   }
+  },
+  {
+   "key": "earrings",
+   "label": "Earrings",
+   "tracker": "face",
+   "adapter": "earrings",
+   "anchors": [
+    "earlobes"
+   ],
+   "slots": [
+    "pair",
+    "left",
+    "right"
+   ],
+   "size_range_m": [
+    0.004,
+    0.16
+   ],
+   "quality": "estimated",
+   "shopper_hint": "Tuck your hair behind your ears and look at the camera. Turn your head slowly to see each side.",
+   "limitations": [
+    "Ears are not detected directly: earlobe positions are estimated from the face mesh and head pose.",
+    "Hair covering the ear is not detected, so earrings are drawn on top of it.",
+    "Earrings hang vertically; they do not swing."
+   ],
+   "default_tracking_config": {
+    "schema": "tryon.tracking/1",
+    "category": "earrings",
+    "anchor": "earlobes",
+    "units": "m",
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.0,
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "occlusion": {
+     "head": true
+    },
+    "options": {
+     "ears": "both",
+     "hang": "gravity",
+     "face_angle_deg": 65.0,
+     "mirror_right": true,
+     "lobe_offset_cm": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  {
+   "key": "clothing",
+   "label": "Dresses & clothing",
+   "tracker": "pose",
+   "adapter": "clothing",
+   "anchors": [
+    "shoulders",
+    "hips"
+   ],
+   "slots": [
+    "main"
+   ],
+   "size_range_m": [
+    0.2,
+    1.9
+   ],
+   "quality": "estimated",
+   "shopper_hint": "Stand back until your shoulders and hips are in view, face the camera and keep your arms slightly away from your body.",
+   "limitations": [
+    "This is a fitted 3D overlay, not a cloth simulation: the garment is positioned, turned and stretched to your shoulders and hips, but it does not drape, fold or follow bent arms.",
+    "Body shape is not measured: only the distances between shoulders and hips are used.",
+    "Arms in front of the body are cut out of the garment using the tracked arm positions (approximate edges)."
+   ],
+   "default_tracking_config": {
+    "schema": "tryon.tracking/1",
+    "category": "clothing",
+    "anchor": "shoulders",
+    "units": "m",
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "scale": 1.0,
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "occlusion": {
+     "head": false
+    },
+    "options": {
+     "region": "upper",
+     "reference": {
+      "width_m": 0.36,
+      "length_m": 0.48
+     },
+     "fit": {
+      "width": 1.0,
+      "length": 1.0
+     },
+     "occlusion": {
+      "arms": true
+     }
+    }
+   }
+  }
+ ]
+}

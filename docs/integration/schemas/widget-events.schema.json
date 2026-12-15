@@ -1,0 +1,254 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://tryon.local/schemas/widget-events.schema.json",
+ "title": "SDK 2 events (TryOn.on(name, fn) and window 'tryon:<name>' CustomEvents)",
+ "type": "object",
+ "required": [
+  "name",
+  "detail"
+ ],
+ "properties": {
+  "name": {
+   "enum": [
+    "ready",
+    "open",
+    "loading",
+    "loaded",
+    "productChange",
+    "tracking",
+    "snapshot",
+    "navigate",
+    "cameraError",
+    "error",
+    "close"
+   ]
+  },
+  "detail": {
+   "type": "object"
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "name": {
+      "const": "ready"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "detail": {
+      "required": [
+       "version"
+      ],
+      "properties": {
+       "version": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "name": {
+      "const": "open"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "detail": {
+      "required": [
+       "productId"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "name": {
+      "const": "loading"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "detail": {
+      "required": [
+       "productId",
+       "stage"
+      ],
+      "properties": {
+       "stage": {
+        "enum": [
+         "session",
+         "widget",
+         "analyzing",
+         "camera"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "name": {
+      "const": "loaded"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "detail": {
+      "required": [
+       "productId",
+       "sessionId",
+       "category"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "name": {
+      "const": "productChange"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "detail": {
+      "required": [
+       "productId",
+       "category"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "name": {
+      "const": "tracking"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "detail": {
+      "properties": {
+       "state": {
+        "enum": [
+         "starting",
+         "tracking",
+         "no_face",
+         "unusable",
+         "error"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "name": {
+      "const": "cameraError"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "detail": {
+      "required": [
+       "code",
+       "message"
+      ],
+      "properties": {
+       "code": {
+        "enum": [
+         "camera_denied",
+         "camera_unavailable"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "name": {
+      "const": "error"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "detail": {
+      "required": [
+       "code",
+       "message"
+      ],
+      "properties": {
+       "code": {
+        "enum": [
+         "invalid_key",
+         "origin_not_allowed",
+         "rate_limited",
+         "not_initialized",
+         "invalid_product_id",
+         "not_found",
+         "inactive",
+         "unpublished",
+         "no_model",
+         "tracker_unavailable",
+         "product_unavailable",
+         "analysis_failed",
+         "network_error",
+         "timeout",
+         "server_error",
+         "request_failed",
+         "widget_error"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "name": {
+      "const": "close"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "detail": {
+      "required": [
+       "productId"
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

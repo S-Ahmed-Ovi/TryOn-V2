@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Virtual try-on</title>
+<link rel="stylesheet" href="/static/widget/widget.css">
+</head>
+<body data-state="loading">
+<div class="shell" id="shell">
+  <header class="bar">
+    <div class="brand" id="brand" aria-live="polite"><span class="brand-skeleton"></span></div>
+    <button class="icon-btn" id="btn-close" type="button" aria-label="Close virtual try-on">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </header>
+
+  <main class="body">
+    <section class="stage-col" aria-label="Try-on view">
+      <div class="stage" id="stage" data-view="intake">
+        <!-- intake -->
+        <div class="view view-intake">
+          <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload a photo">
+            <svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true" class="drop-glasses"><path d="M8 16a4 4 0 0 1 4-4h5l3-4h8l3 4h5a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="24" cy="24" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>
+            <h2 id="intake-title">Try it on</h2>
+            <p class="muted" id="intake-sub">Upload a clear, front-facing photo. It is analysed for the fit and never stored.</p>
+            <div class="intake-actions">
+              <button class="btn primary" id="btn-upload" type="button">Upload a photo</button>
+              <button class="btn" id="btn-live" type="button" hidden>Use live camera</button>
+            </div>
+            <ul class="tips muted"><li>Face the camera straight on</li><li>Use even light, no sunglasses or hats</li></ul>
+          </div>
+          <input type="file" id="file" accept="image/*" hidden>
+        </div>
+        <!-- analysing -->
+        <div class="view view-analyzing"><div class="spinner" aria-hidden="true"></div><p id="analyzing-text">Reading your face shape…</p></div>
+        <!-- photo result -->
+        <div class="view view-result"><canvas id="stage-canvas" aria-label="Your photo with the selected sunglasses"></canvas></div>
+        <!-- photo result for the adapter categories (hats, earrings, clothing) -->
+        <div class="view view-photo"><canvas id="photo-canvas" aria-label="Your photo with the selected product"></canvas></div>
+        <!-- live -->
+        <div class="view view-live"><canvas id="live-canvas" aria-label="Live camera with the selected product"></canvas><div class="live-hint" id="live-hint" hidden></div></div>
+        <!-- failure -->
+        <div class="view view-error"><p class="err-title" id="err-title">Something went wrong</p><p class="muted" id="err-text"></p><button class="btn primary" id="btn-err" type="button">Close</button></div>
+        <!-- skeleton while loading the session -->
+        <div class="view view-loading"><div class="spinner" aria-hidden="true"></div><p>Loading your try-on…</p></div>
+      </div>
+      <div class="toolbar" id="toolbar" hidden>
+        <label class="slider"><span>Size</span><input type="range" id="ctl-size" min="80" max="125" value="100" aria-label="Size"></label>
+        <label class="slider"><span>Height</span><input type="range" id="ctl-lift" min="-20" max="20" value="0" aria-label="Height"></label>
+        <div class="tool-buttons">
+          <button class="btn small" id="btn-save" type="button">Save picture</button>
+          <button class="btn small" id="btn-retake" type="button">New photo</button>
+          <button class="btn small" id="btn-live2" type="button" hidden>Live camera</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side" aria-label="Products">
+      <div class="selected" id="selected"></div>
+      <div class="verdict" id="verdict" hidden></div>
+      <section class="recs-box" id="recs" hidden aria-live="polite"></section>
+      <p class="quality muted" id="quality" hidden></p>
+      <h3 class="side-title" id="list-title">Products you can try</h3>
+      <ul class="list" id="list"></ul>
+      <p class="powered muted">Virtual try-on by <a href="/" target="_blank" rel="noopener">TryOn</a></p>
+    </aside>
+  </main>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="/static/widget/widget.js"></script>
+</body>
+</html>
